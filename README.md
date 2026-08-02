@@ -334,4 +334,4 @@ testsprite test run 5c7bac18-9569-4c14-af7f-17d3bb6d6909 \
 
 ---
 
-*Built with ❤️ and verified with TestSprite — because shipping without testing is just hoping.*
+*Built with ❤️ and verified with TestSprite — because shipping without testing is just hoping*
