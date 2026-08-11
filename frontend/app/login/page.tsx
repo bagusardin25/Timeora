@@ -133,7 +133,7 @@ export default function LoginPage() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   required
-                  className="pl-10 h-11 bg-slate-50/50 dark:bg-zinc-800/50 border-slate-200 dark:border-zinc-700 focus-visible:ring-blue-500/20 focus-visible:border-blue-500 text-slate-900 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 rounded-xl transition-all"
+                  className="pl-10 h-11 bg-slate-50/50 dark:bg-zinc-800/50 border-slate-200 dark:border-zinc-700 focus-visible:ring-primary/20 focus-visible:border-primary text-slate-900 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 rounded-xl transition-all"
                 />
               </div>
             </div>
@@ -151,7 +151,7 @@ export default function LoginPage() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
-                  className="pl-10 pr-10 h-11 bg-slate-50/50 dark:bg-zinc-800/50 border-slate-200 dark:border-zinc-700 focus-visible:ring-blue-500/20 focus-visible:border-blue-500 text-slate-900 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 rounded-xl transition-all"
+                  className="pl-10 pr-10 h-11 bg-slate-50/50 dark:bg-zinc-800/50 border-slate-200 dark:border-zinc-700 focus-visible:ring-primary/20 focus-visible:border-primary text-slate-900 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 rounded-xl transition-all"
                 />
                 <button 
                   type="button"
@@ -165,7 +165,7 @@ export default function LoginPage() {
 
             <Button 
               type="submit" 
-              className="w-full h-11 bg-[#0f3b8c] hover:bg-[#0c2e6d] text-white rounded-xl font-medium transition-all shadow-sm flex items-center justify-center gap-2 mt-2" 
+              className="w-full h-11 bg-primary text-primary-foreground hover:bg-primary/90 rounded-xl font-medium transition-all shadow-sm flex items-center justify-center gap-2 mt-2"
               disabled={loading}
             >
               {loading ? t('auth.signingIn') : t('auth.signIn')}
@@ -175,7 +175,7 @@ export default function LoginPage() {
 
           <div className="mt-8 text-center text-[13px] text-slate-500 dark:text-zinc-400">
             {t('auth.noAccount')}{' '}
-            <Link href="/register" className="text-[#0f3b8c] dark:text-violet-400 font-semibold hover:underline">
+            <Link href="/register" className="text-primary font-semibold hover:underline">
               {t('auth.register')}
             </Link>
           </div>
