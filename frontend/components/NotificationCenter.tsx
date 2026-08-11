@@ -60,9 +60,11 @@ function toReminderEvent(event: EventInput): ReminderEvent | null {
 
 export function NotificationCenter({ events }: { events: EventInput[] }) {
   const { t } = useI18n();
-  const [permission, setPermission] = useState<ReminderPermissionState>(() =>
-    typeof window === "undefined" ? "default" : readPermission(),
-  );
+  // Start from a stable "default" on both the server and the first client
+  // render, then read the real Notification.permission after mount. Reading it
+  // during the initial render made the hydrated client text ("blocked") diverge
+  // from the server HTML ("optional"), tripping a hydration mismatch.
+  const [permission, setPermission] = useState<ReminderPermissionState>("default");
   const [fallbacks, setFallbacks] = useState<ReminderDelivery[]>([]);
   const schedulerRef = useRef<ReturnType<typeof createReminderScheduler> | null>(null);
 
@@ -70,6 +72,11 @@ export function NotificationCenter({ events }: { events: EventInput[] }) {
     () => events.map(toReminderEvent).filter((event): event is ReminderEvent => event !== null),
     [events],
   );
+
+  // Client-only: reconcile to the actual Notification.permission after mount.
+  useEffect(() => {
+    setPermission(readPermission());
+  }, []);
 
   useEffect(() => {
     schedulerRef.current = createReminderScheduler({

@@ -141,7 +141,7 @@ export function InsightsPanel({ refreshKey = 0, onActionApplied }: InsightsPanel
 
           <div>
             <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-3">
-              Hours per day
+              {t("insights.hoursPerDay")}
             </p>
             <div className="flex items-end justify-between gap-1.5 h-28">
               {DAY_ORDER.map((day) => {
@@ -149,7 +149,7 @@ export function InsightsPanel({ refreshKey = 0, onActionApplied }: InsightsPanel
                 const heightPct = (hours / maxHours) * 100;
                 return (
                   <div key={day} className="flex-1 flex flex-col items-center gap-1">
-                    <span className="text-[10px] font-medium text-slate-400 tabular-nums">
+                    <span className="text-[11px] font-medium text-slate-400 tabular-nums">
                       {hours > 0 ? hours : ""}
                     </span>
                     <div className="w-full h-20 flex items-end">
@@ -159,8 +159,8 @@ export function InsightsPanel({ refreshKey = 0, onActionApplied }: InsightsPanel
                         title={`${day}: ${hours}h`}
                       />
                     </div>
-                    <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">
-                      {day}
+                    <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                      {t(`insights.days.${day}`)}
                     </span>
                   </div>
                 );
@@ -199,7 +199,7 @@ export function InsightsPanel({ refreshKey = 0, onActionApplied }: InsightsPanel
           {(insights.actions?.length ?? 0) > 0 && (
             <div className="space-y-2">
               <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-                Quick actions
+                {t("insights.quickActions")}
               </p>
               {insights.actions!.map((action) => (
                 <Button
@@ -213,7 +213,7 @@ export function InsightsPanel({ refreshKey = 0, onActionApplied }: InsightsPanel
                   <Sparkles className="w-3.5 h-3.5 mr-2 shrink-0 text-violet-600 dark:text-violet-400" />
                   <span className="flex flex-col items-start gap-0.5 min-w-0">
                     <span className="font-semibold text-slate-800 dark:text-slate-100">
-                      {applying === action.type ? "Applying…" : action.label}
+                      {applying === action.type ? t("insights.applying") : action.label}
                     </span>
                     <span className="text-xs font-normal text-slate-500 dark:text-slate-400 truncate w-full">
                       {action.description}

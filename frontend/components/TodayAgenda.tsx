@@ -199,15 +199,15 @@ export function TodayAgenda({ events, onEventClick }: TodayAgendaProps) {
                 <div className="w-2 h-2 rounded-full bg-violet-500 animate-pulse" />
               </div>
               <div className="flex-1 min-w-0">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-violet-600 dark:text-violet-400">
-                  Happening now
+                <p className="text-[11px] font-bold uppercase tracking-wider text-violet-600 dark:text-violet-400">
+                  {t("agenda.happeningNow")}
                 </p>
                 <p className="text-sm font-semibold text-slate-800 dark:text-white truncate">
                   {currentEvent.title}
                 </p>
               </div>
               <span className="text-[11px] text-violet-600 dark:text-violet-400 font-medium whitespace-nowrap">
-                ends {format(currentEvent.end, "HH:mm")}
+                {t("agenda.endsAt", { time: format(currentEvent.end, "HH:mm") })}
               </span>
             </div>
           </motion.div>
@@ -229,8 +229,8 @@ export function TodayAgenda({ events, onEventClick }: TodayAgendaProps) {
             >
               <Sparkles className="w-4 h-4 text-amber-500 flex-shrink-0" />
               <div className="flex-1 min-w-0">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">
-                  Next up
+                <p className="text-[11px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">
+                  {t("agenda.nextUp")}
                 </p>
                 <p className="text-sm font-semibold text-slate-800 dark:text-white truncate">
                   {nextEvent.title}
@@ -267,24 +267,29 @@ export function TodayAgenda({ events, onEventClick }: TodayAgendaProps) {
                   transition={{ delay: idx * 0.05 }}
                   onClick={() => onEventClick?.(event.id)}
                   className={`group flex items-center gap-3 px-3 py-2.5 rounded-xl cursor-pointer transition-all hover:bg-slate-50 dark:hover:bg-white/5 ${
-                    isPast ? "opacity-50" : ""
-                  } ${isCurrent ? "bg-violet-50/50 dark:bg-violet-950/20" : ""}`}
+                    isCurrent ? "bg-violet-50/50 dark:bg-violet-950/20" : ""
+                  }`}
                 >
-                  {/* Category dot */}
-                  <div className={`w-2 h-2 rounded-full flex-shrink-0 ${cat.dot} ${
+                  {/* Category dot — hollow once the event is behind you */}
+                  <div className={`w-2 h-2 rounded-full flex-shrink-0 ${
+                    isPast ? "ring-1 ring-inset ring-slate-400 dark:ring-slate-500" : cat.dot
+                  } ${
                     isCurrent ? "animate-pulse ring-2 ring-violet-300 dark:ring-violet-700" : ""
                   }`} />
 
-                  {/* Content */}
+                  {/* Content.
+                      A finished meeting is not a cancelled one, so no strikethrough —
+                      and the old opacity-50 + slate-400 stack put the title at 1.54:1.
+                      Past events now read as muted but legible (4.76:1 / 6.91:1). */}
                   <div className="flex-1 min-w-0">
                     <p className={`text-sm font-medium truncate ${
                       isPast
-                        ? "text-slate-400 dark:text-slate-500 line-through"
+                        ? "text-slate-500 dark:text-slate-400"
                         : "text-slate-700 dark:text-slate-200"
                     }`}>
                       {event.title}
                     </p>
-                    <p className="text-[11px] text-slate-400 dark:text-slate-500">
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
                       {formatTimeRange(event.start, event.end)}
                       <span className="mx-1">·</span>
                       {event.duration_minutes}m
