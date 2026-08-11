@@ -3,7 +3,6 @@
 import Link from "next/link";
 import Image from "next/image";
 import { useEffect, useState } from "react";
-import { useTheme } from "next-themes";
 import { useRouter } from "next/navigation";
 import {
   Calendar,
@@ -87,7 +86,33 @@ const content = {
     heroDescEnd: " — Timeora understands both languages perfectly, detects conflicts instantly, and suggests better times.",
     heroCtaFree: "Start Scheduling Free",
     heroCtaGithub: "View on GitHub",
-    socialProof: "Trusted by 500+ professionals in Indonesia & globally",
+    socialProof: "Built in the open, checked on every deploy",
+    proofSub: "Timeora is in open beta. There are no customer logos to show yet — so here is what can actually be verified.",
+    proofItems: [
+      { metric: "65/65", label: "Live TestSprite checks passing", detail: "25 backend · 40 frontend, run against the deployed app" },
+      { metric: "EN + ID", label: "Parsed natively, both languages", detail: "No translation layer between you and the parser" },
+      { metric: "Public", label: "Every line of the repo", detail: "Read the code, the tests, and the failure artifacts" },
+    ],
+    proofCta: "Read the test evidence",
+    demoEyebrow: "LIVE INTERACTIVE DEMO",
+    demoTitleStart: "Try it right now — ",
+    demoTitleHighlight: "English or Indonesian",
+    demoSub: "Type naturally in either language. Watch the AI parse, detect conflicts, and preview on the calendar.",
+    demoModeCreate: "Create Event",
+    demoModeReschedule: "Reschedule",
+    demoModeHint: "Try both modes",
+    demoParsedResult: "Parsed Result",
+    demoApplied: "Alternative applied",
+    demoFieldTitle: "Title",
+    demoFieldDay: "Day",
+    demoFieldTime: "Time",
+    demoFieldDuration: "Duration",
+    demoFieldIntent: "Intent",
+    demoFieldLanguage: "Language",
+    demoAlternatives: "Smart alternatives — click to apply",
+    demoAlternativesNote: "These are conflict-free suggestions based on your schedule.",
+    demoDifferentiator: "UNIQUE DIFFERENTIATOR",
+    demoStep: "Step",
     featuresSectionTitleStart: "Everything you need to ",
     featuresSectionTitleHighlight: "own your time",
     featuresSectionSub: "Three powerful features seamlessly integrated into one premium experience.",
@@ -119,15 +144,18 @@ const content = {
     ctaTitle: "Ready to reclaim your time?",
     ctaSub: "Join Timeora and start scheduling smarter — powered by AI, designed for modern professionals who speak English or Indonesian.",
     ctaButton: "Get Started for Free",
-    integrationsTitle: "Works with the tools you already use",
-    integrationsSub: "Seamless sync with your calendars and favorite apps.",
-    trustTitle: "Trusted & Secure",
+    integrationsTitle: "Fits the calendar you already keep",
+    integrationsSub: "Take your schedule with you — and know exactly what is connected.",
+    integrationLive: "Live now",
+    integrationSoon: "Foundation ready",
+    integrationsNote: "Calendar apps work today through standard .ics export and import, so your events open in Google, Apple, or Outlook Calendar. The remaining providers have encrypted token storage and outgoing webhooks in place, but two-way sync is not switched on yet.",
+    trustTitle: "What you get today",
     trustItems: [
       "Free during beta",
       "No credit card required",
-      "Data stays private",
-      "Google & Outlook Calendar",
-      "No AI training on your data"
+      "Import and export .ics anytime",
+      "Signed, retrying outgoing webhooks",
+      "Your events are never used to train a model"
     ],
     problemSolutionTitle: "Traditional scheduling is broken",
     problemSubtitle: "The old way",
@@ -156,7 +184,33 @@ const content = {
     heroDescEnd: " — Timeora memahami kedua bahasa dengan sempurna, langsung mendeteksi bentrok, dan menyarankan waktu yang lebih baik.",
     heroCtaFree: "Jadwalkan Gratis",
     heroCtaGithub: "Lihat di GitHub",
-    socialProof: "Dipercaya oleh 500+ profesional di Indonesia & global",
+    socialProof: "Dibangun terbuka, diperiksa di setiap deploy",
+    proofSub: "Timeora masih beta terbuka. Belum ada logo pelanggan untuk dipamerkan — jadi ini yang benar-benar bisa Anda verifikasi.",
+    proofItems: [
+      { metric: "65/65", label: "Pemeriksaan TestSprite lulus", detail: "25 backend · 40 frontend, dijalankan ke aplikasi live" },
+      { metric: "EN + ID", label: "Dua bahasa, diproses langsung", detail: "Tanpa lapisan terjemahan sebelum masuk parser" },
+      { metric: "Publik", label: "Seluruh isi repositori", detail: "Baca kode, test, dan artefak kegagalannya" },
+    ],
+    proofCta: "Lihat bukti pengujian",
+    demoEyebrow: "DEMO INTERAKTIF LANGSUNG",
+    demoTitleStart: "Coba sekarang juga — ",
+    demoTitleHighlight: "Inggris atau Indonesia",
+    demoSub: "Ketik dengan bahasa natural mana pun. Lihat AI mem-parsing, mendeteksi bentrok, dan menampilkan pratinjau di kalender.",
+    demoModeCreate: "Buat Event",
+    demoModeReschedule: "Jadwal Ulang",
+    demoModeHint: "Coba kedua mode",
+    demoParsedResult: "Hasil Parsing",
+    demoApplied: "Alternatif diterapkan",
+    demoFieldTitle: "Judul",
+    demoFieldDay: "Hari",
+    demoFieldTime: "Waktu",
+    demoFieldDuration: "Durasi",
+    demoFieldIntent: "Maksud",
+    demoFieldLanguage: "Bahasa",
+    demoAlternatives: "Alternatif pintar — klik untuk menerapkan",
+    demoAlternativesNote: "Ini saran bebas bentrok berdasarkan jadwal Anda.",
+    demoDifferentiator: "PEMBEDA UTAMA",
+    demoStep: "Langkah",
     featuresSectionTitleStart: "Semua yang Anda butuhkan untuk ",
     featuresSectionTitleHighlight: "menguasai waktu",
     featuresSectionSub: "Tiga fitur tangguh yang terintegrasi mulus dalam satu pengalaman premium.",
@@ -188,15 +242,18 @@ const content = {
     ctaTitle: "Siap merebut kembali waktu Anda?",
     ctaSub: "Bergabung dengan Timeora dan jadwalkan lebih cerdas — ditenagai AI, dirancang untuk profesional modern yang berbicara Inggris atau Indonesia.",
     ctaButton: "Mulai Secara Gratis",
-    integrationsTitle: "Terhubung dengan tools yang sudah Anda pakai",
-    integrationsSub: "Sinkronisasi mulus dengan kalender dan aplikasi favorit Anda.",
-    trustTitle: "Terpercaya & Aman",
+    integrationsTitle: "Menyatu dengan kalender yang sudah Anda pakai",
+    integrationsSub: "Bawa jadwal Anda ke mana pun — dan tahu persis apa yang sudah terhubung.",
+    integrationLive: "Aktif sekarang",
+    integrationSoon: "Fondasi siap",
+    integrationsNote: "Aplikasi kalender sudah bisa dipakai lewat ekspor dan impor .ics standar, jadi event Anda terbuka di Google, Apple, atau Outlook Calendar. Provider lain sudah punya penyimpanan token terenkripsi dan webhook keluar, tetapi sinkronisasi dua arah belum diaktifkan.",
+    trustTitle: "Yang Anda dapat hari ini",
     trustItems: [
       "Gratis selama beta",
       "Tanpa kartu kredit",
-      "Data tetap privat",
-      "Google & Outlook Calendar",
-      "AI tidak melatih data Anda"
+      "Impor dan ekspor .ics kapan saja",
+      "Webhook keluar bertanda tangan dan otomatis diulang",
+      "Event Anda tidak pernah dipakai melatih model"
     ],
     problemSolutionTitle: "Penjadwalan tradisional itu menyiksa",
     problemSubtitle: "Cara lama",
@@ -224,8 +281,9 @@ const typewriterPhrases = [
 
 export default function LandingPage() {
   const router = useRouter();
-  const { resolvedTheme } = useTheme();
-  const [scrollYValue, setScrollYValue] = useState(0);
+  // Only the crossing of the threshold matters, not the pixel value — storing
+  // window.scrollY re-rendered this whole page on every scroll frame.
+  const [isScrolled, setIsScrolled] = useState(false);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const { locale: lang } = useI18n();
   const [demoInput, setDemoInput] = useState("");
@@ -365,7 +423,13 @@ export default function LandingPage() {
       return;
     }
 
-    const handleScroll = () => setScrollYValue(window.scrollY);
+    const handleScroll = () => {
+      setIsScrolled((current) => {
+        const next = window.scrollY > 20;
+        return next === current ? current : next;
+      });
+    };
+    handleScroll();
     window.addEventListener("scroll", handleScroll, { passive: true });
     return () => window.removeEventListener("scroll", handleScroll);
   }, [router]);
@@ -373,14 +437,14 @@ export default function LandingPage() {
   return (
     <div className="min-h-screen overflow-x-hidden selection:bg-violet-100 selection:text-violet-900 dark:selection:bg-violet-900/50 dark:selection:text-violet-200">
       {/* ─── NAVBAR ─── */}
-      <nav className="fixed top-0 w-full z-50 transition-all duration-300"
-        style={{
-          backgroundColor: scrollYValue > 20 ? (resolvedTheme === "dark" ? "rgba(9,9,11,0.7)" : "rgba(255,255,255,0.7)") : "transparent",
-          backdropFilter: scrollYValue > 20 ? "blur(20px)" : "none",
-          borderBottom: scrollYValue > 20 ? `1px solid ${resolvedTheme === "dark" ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.05)"}` : "1px solid transparent",
-        }}
+      <nav
+        className={`fixed top-0 w-full z-50 border-b transition-colors duration-300 ${
+          isScrolled
+            ? "border-black/5 bg-white/70 backdrop-blur-xl dark:border-white/5 dark:bg-zinc-950/70"
+            : "border-transparent bg-transparent"
+        }`}
       >
-        <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2">
           <Link href="/" className="flex items-center group">
             <Image
               src="/logomark_text_lightmode.png"
@@ -399,18 +463,18 @@ export default function LandingPage() {
               className="hidden h-6 w-auto sm:h-7 sm:w-[99px] object-contain transition-transform group-hover:scale-102 dark:block"
             />
           </Link>
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex items-center gap-0.5 sm:gap-3">
             <LanguageToggle compact className="min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0" />
             <ThemeToggle className="min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0" />
             <Link
               href="/login"
-              className="type-label hidden sm:inline-block text-sm text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-100 transition-colors px-4 py-2"
+              className="type-label inline-flex items-center whitespace-nowrap text-[13px] sm:text-sm text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-100 transition-colors px-2 py-2 sm:px-4"
             >
               {t.signIn}
             </Link>
             <Link
               href="/register"
-              className="type-label text-sm bg-zinc-950 text-white px-4 py-2 sm:px-5 sm:py-2.5 rounded-xl hover:bg-zinc-800 transition-all shadow-sm hover:shadow-md hover:-translate-y-0.5"
+              className="type-label whitespace-nowrap text-[13px] sm:text-sm bg-primary text-primary-foreground px-3 py-2 sm:px-5 sm:py-2.5 rounded-xl hover:bg-primary/90 transition-all shadow-sm hover:shadow-md hover:-translate-y-0.5"
             >
               {t.getStarted}
             </Link>
@@ -457,32 +521,23 @@ export default function LandingPage() {
 
           <h1 className="type-display text-5xl sm:text-6xl lg:text-7xl mb-6">
             {t.heroTitlePrefix}{" "}
-            <span className="relative inline-block">
+            {/* pb reserves room for descenders — `type-display` uses line-height:1,
+                so the "g" in English/Indonesian hangs below the content box and the
+                underline used to cut straight through it. em keeps it responsive. */}
+            <span className="relative inline-block pb-[0.28em]">
               <span className="bg-gradient-to-r from-violet-600 via-indigo-600 to-blue-600 bg-clip-text text-transparent">
                 {t.heroTitleHighlight}
               </span>
-              <motion.svg
-                className="absolute -bottom-2 left-0 w-full drop-shadow-md"
-                viewBox="0 0 300 12"
-                fill="none"
-                xmlns="http://www.w3.org/2000/svg"
-              >
-                <motion.path
-                  d="M2 8.5C50 3 100 2 150 5C200 8 250 4 298 7"
-                  stroke="url(#paint)"
-                  strokeWidth="3.5"
-                  strokeLinecap="round"
-                  initial={{ pathLength: 0 }}
-                  animate={{ pathLength: 1 }}
-                  transition={{ duration: 1.5, ease: "easeInOut", delay: 0.5 }}
-                />
-                <defs>
-                  <linearGradient id="paint" x1="0" y1="0" x2="300" y2="0">
-                    <stop stopColor="#7c3aed" />
-                    <stop offset="1" stopColor="#3b82f6" />
-                  </linearGradient>
-                </defs>
-              </motion.svg>
+              {/* A scaled SVG squiggle broke into segments at wide viewports and
+                  cut through the descenders at narrow ones. A gradient bar holds
+                  its shape at every width and reveals with the same timing. */}
+              <motion.span
+                aria-hidden="true"
+                className="pointer-events-none absolute bottom-1 left-0 h-[0.07em] w-full origin-left rounded-full bg-gradient-to-r from-violet-600 to-blue-600"
+                initial={{ scaleX: 0 }}
+                animate={{ scaleX: 1 }}
+                transition={{ duration: 1.2, ease: [0.16, 1, 0.3, 1], delay: 0.4 }}
+              />
             </span>
           </h1>
 
@@ -494,7 +549,7 @@ export default function LandingPage() {
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
             <Link
               href="/register"
-              className="group bg-zinc-950 text-white px-8 py-4 rounded-2xl text-base font-semibold hover:bg-zinc-800 transition-colors shadow-xl hover:shadow-2xl"
+              className="group bg-primary text-primary-foreground px-8 py-4 rounded-2xl text-base font-semibold hover:bg-primary/90 transition-colors shadow-xl shadow-primary/20 hover:shadow-2xl hover:shadow-primary/30"
             >
               <motion.span
                 whileHover={{ scale: 1.05 }}
@@ -529,13 +584,14 @@ export default function LandingPage() {
       <section className="relative px-6 pb-20 sm:pb-32">
         <div className="max-w-5xl mx-auto mb-8 text-center">
           <div className="inline-flex items-center gap-2 text-xs uppercase tracking-[2px] font-semibold text-violet-600 dark:text-violet-400 mb-3">
-            LIVE INTERACTIVE DEMO
+            {t.demoEyebrow}
           </div>
           <h3 className="type-title text-2xl sm:text-3xl">
-            Try it right now — <span className="text-violet-600 dark:text-violet-400">English or Indonesian</span>
+            {t.demoTitleStart}
+            <span className="text-violet-600 dark:text-violet-400">{t.demoTitleHighlight}</span>
           </h3>
           <p className="text-slate-500 dark:text-zinc-400 mt-2 max-w-md mx-auto leading-relaxed">
-            Type naturally in either language. Watch the AI parse, detect conflicts, and preview on the calendar.
+            {t.demoSub}
           </p>
         </div>
         <motion.div 
@@ -566,19 +622,23 @@ export default function LandingPage() {
             <div className="p-4 sm:p-10 space-y-6 sm:space-y-8 bg-gradient-to-b from-white to-slate-50/50 dark:from-zinc-900 dark:to-zinc-950/50">
               {/* Mode Switcher */}
               <div className="flex items-center gap-2">
-                <button 
+                <button
+                  type="button"
+                  aria-pressed={demoMode === 'create'}
                   onClick={() => { setDemoMode('create'); setDemoInput(""); }}
-                  className={`px-4 py-1.5 text-sm rounded-full transition ${demoMode === 'create' ? 'bg-violet-600 text-white' : 'bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400 hover:bg-slate-200'}`}
+                  className={`px-4 py-1.5 text-sm rounded-full transition ${demoMode === 'create' ? 'bg-primary text-primary-foreground' : 'bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400 hover:bg-slate-200 dark:hover:bg-zinc-700'}`}
                 >
-                  Create Event
+                  {t.demoModeCreate}
                 </button>
-                <button 
+                <button
+                  type="button"
+                  aria-pressed={demoMode === 'reschedule'}
                   onClick={() => { setDemoMode('reschedule'); setDemoInput(""); }}
-                  className={`px-4 py-1.5 text-sm rounded-full transition ${demoMode === 'reschedule' ? 'bg-violet-600 text-white' : 'bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400 hover:bg-slate-200'}`}
+                  className={`px-4 py-1.5 text-sm rounded-full transition ${demoMode === 'reschedule' ? 'bg-primary text-primary-foreground' : 'bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400 hover:bg-slate-200 dark:hover:bg-zinc-700'}`}
                 >
-                  Reschedule
+                  {t.demoModeReschedule}
                 </button>
-                <div className="ml-auto text-xs text-slate-400">Try both modes</div>
+                <div className="ml-auto text-xs text-slate-400">{t.demoModeHint}</div>
               </div>
 
               {/* Command Bar Preview */}
@@ -613,18 +673,18 @@ export default function LandingPage() {
               {parsedData && (
                 <div className="rounded-2xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-5">
                   <div className="flex items-center justify-between mb-3">
-                    <div className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">Parsed Result</div>
+                    <div className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">{t.demoParsedResult}</div>
                     {appliedMessage && (
                       <div className="text-xs bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 px-2.5 py-0.5 rounded-full">{appliedMessage}</div>
                     )}
                   </div>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-6 gap-y-3 text-sm">
-                    <div><span className="text-slate-500">Title:</span> <span className="font-medium">{parsedData.title}</span></div>
-                    <div><span className="text-slate-500">Day:</span> <span className="font-medium">{parsedData.day}</span></div>
-                    <div><span className="text-slate-500">Time:</span> <span className="font-medium">{parsedData.time}</span></div>
-                    <div><span className="text-slate-500">Duration:</span> <span className="font-medium">{parsedData.duration}</span></div>
-                    <div><span className="text-slate-500">Intent:</span> <span className="font-medium">{parsedData.intent}</span></div>
-                    <div><span className="text-slate-500">Language:</span> <span className="font-medium">{parsedData.language}</span></div>
+                    <div><span className="text-slate-500 dark:text-zinc-400">{t.demoFieldTitle}:</span> <span className="font-medium">{parsedData.title}</span></div>
+                    <div><span className="text-slate-500 dark:text-zinc-400">{t.demoFieldDay}:</span> <span className="font-medium">{parsedData.day}</span></div>
+                    <div><span className="text-slate-500 dark:text-zinc-400">{t.demoFieldTime}:</span> <span className="font-medium">{parsedData.time}</span></div>
+                    <div><span className="text-slate-500 dark:text-zinc-400">{t.demoFieldDuration}:</span> <span className="font-medium">{parsedData.duration}</span></div>
+                    <div><span className="text-slate-500 dark:text-zinc-400">{t.demoFieldIntent}:</span> <span className="font-medium">{parsedData.intent}</span></div>
+                    <div><span className="text-slate-500 dark:text-zinc-400">{t.demoFieldLanguage}:</span> <span className="font-medium">{parsedData.language}</span></div>
                   </div>
                 </div>
               )}
@@ -723,7 +783,7 @@ export default function LandingPage() {
               {alternatives.length > 0 && (
                 <div>
                   <div className="text-xs uppercase tracking-wider font-semibold text-slate-500 dark:text-zinc-400 mb-2 flex items-center gap-2">
-                    Smart Alternatives — click to apply
+                    {t.demoAlternatives}
                   </div>
                   <div className="flex flex-wrap gap-2">
                     {alternatives.map((alt, idx) => (
@@ -739,7 +799,7 @@ export default function LandingPage() {
                           };
                           setDynamicEvent(newEvent);
                           setSelectedAltIndex(idx);
-                          setAppliedMessage("Alternative applied ✓");
+                          setAppliedMessage(`${t.demoApplied} ✓`);
                           setTimeout(() => setAppliedMessage(null), 1800);
                         }}
                         className={`px-3 py-1.5 text-xs rounded-xl border transition ${selectedAltIndex === idx 
@@ -750,7 +810,7 @@ export default function LandingPage() {
                       </button>
                     ))}
                   </div>
-                  <div className="text-[10px] text-slate-400 mt-1.5">These are conflict-free suggestions based on your schedule.</div>
+                  <div className="text-[10px] text-slate-400 dark:text-zinc-500 mt-1.5">{t.demoAlternativesNote}</div>
                 </div>
               )}
             </div>
@@ -825,35 +885,50 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* ─── SOCIAL PROOF ─── */}
-      <section className="px-6 py-12 border-y border-slate-100 dark:border-zinc-800 bg-slate-50/50 dark:bg-zinc-950/50">
-        <div className="max-w-6xl mx-auto">
-          <div className="text-center mb-8">
-            <p className="text-sm uppercase tracking-[2px] font-semibold text-slate-500 dark:text-zinc-500 mb-3">
+      {/* ─── PROOF ───
+          Deliberately not a customer-logo wall. This is a hackathon project in
+          open beta with no paying users, so every number here is something a
+          reader can go and check for themselves. */}
+      <section className="px-6 py-14 border-y border-slate-100 dark:border-zinc-800 bg-slate-50/50 dark:bg-zinc-950/50">
+        <div className="max-w-5xl mx-auto">
+          <div className="text-center mb-10">
+            <h2 className="type-title text-2xl sm:text-3xl mb-3">
               {t.socialProof}
+            </h2>
+            <p className="text-slate-500 dark:text-zinc-400 max-w-xl mx-auto leading-relaxed">
+              {t.proofSub}
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center justify-center gap-x-12 gap-y-6 opacity-80">
-            {/* Placeholder logos — replace with real when available */}
-            {["OpenAI", "Zapier", "Linear", "Notion", "Stripe", "Grab", "Gojek", "Tokopedia"].map((name, i) => (
-              <div key={i} className="text-sm font-semibold text-slate-600 dark:text-zinc-400 tracking-tight">
-                {name}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            {t.proofItems.map((item, idx) => (
+              <div
+                key={idx}
+                className="rounded-2xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-6 py-6"
+              >
+                <div className="type-title text-3xl text-violet-600 dark:text-violet-400 mb-2">
+                  {item.metric}
+                </div>
+                <div className="font-semibold text-slate-900 dark:text-white text-sm">
+                  {item.label}
+                </div>
+                <div className="text-sm text-slate-500 dark:text-zinc-400 mt-1.5 leading-relaxed">
+                  {item.detail}
+                </div>
               </div>
             ))}
           </div>
 
-          <div className="mt-8 grid grid-cols-1 sm:grid-cols-3 gap-4 text-center">
-            {[
-              { metric: "500+", label: "Professionals" },
-              { metric: "2 Languages", label: "Native Support" },
-              { metric: "Real-time", label: "Conflict Detection" },
-            ].map((item, idx) => (
-              <div key={idx} className="rounded-2xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-6 py-5">
-                <div className="text-2xl font-bold text-slate-900 dark:text-white tracking-tighter">{item.metric}</div>
-                <div className="text-sm text-slate-500 dark:text-zinc-400 mt-1">{item.label}</div>
-              </div>
-            ))}
+          <div className="mt-8 text-center">
+            <Link
+              href="https://github.com/bagusardin25/Timeora#quality-evidence"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 text-sm font-semibold text-violet-600 dark:text-violet-400 hover:underline"
+            >
+              {t.proofCta}
+              <ArrowRight className="w-4 h-4" />
+            </Link>
           </div>
         </div>
       </section>
@@ -916,7 +991,7 @@ export default function LandingPage() {
       <section className="px-6 py-16 sm:py-20 border-t border-slate-100 dark:border-zinc-800 bg-white dark:bg-zinc-900">
         <div className="max-w-4xl mx-auto text-center">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-violet-100 dark:bg-violet-900/30 text-violet-700 dark:text-violet-300 text-xs font-semibold tracking-widest mb-4">
-            UNIQUE DIFFERENTIATOR
+            {t.demoDifferentiator}
           </div>
           <h2 className="text-3xl sm:text-5xl font-extrabold tracking-tight mb-4">
             {t.bilingualAdvantageTitle}
@@ -951,16 +1026,16 @@ export default function LandingPage() {
             </p>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-4 mb-12">
+          {/* Only providers the app actually touches. Calendar apps are live
+              through .ics export/import; the rest have encrypted token storage
+              in place but no live two-way sync yet, and say so. */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 mb-6">
             {[
-              { name: "Google Calendar", color: "#4285F4" },
-              { name: "Outlook", color: "#0078D4" },
-              { name: "Slack", color: "#4A154B" },
-              { name: "Linear", color: "#5E6AD2" },
-              { name: "Asana", color: "#F06A6A" },
-              { name: "Todoist", color: "#E44332" },
-              { name: "Zapier", color: "#FF4F00" },
-              { name: "Zoom", color: "#2D8CFF" },
+              { name: "Google Calendar", color: "#4285F4", live: true },
+              { name: "Outlook", color: "#0078D4", live: true },
+              { name: "Slack", color: "#4A154B", live: false },
+              { name: "Zoom", color: "#2D8CFF", live: false },
+              { name: "Notion", color: "#111827", live: false },
             ].map((tool, idx) => (
               <div 
                 key={idx} 
@@ -991,30 +1066,10 @@ export default function LandingPage() {
                     <path d="M15.5 20c.83 0 1.5-.67 1.5-1.5v-3h1.5c.83 0 1.5-.67 1.5-1.5V10c0-.83-.67-1.5-1.5-1.5H17V5.5c0-.83-.67-1.5-1.5-1.5h-3.5c-.83 0-1.5.67-1.5 1.5v3H9c-.83 0-1.5.67-1.5 1.5v3.5c0 .83.67 1.5 1.5 1.5H11v3c0 .83.67 1.5 1.5 1.5h3z" fill="#36C5F0"/>
                   </svg>
                 )}
-                {tool.name === "Linear" && (
+                {tool.name === "Notion" && (
                   <svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                    <path d="M4 4l16 16M20 4L4 20" stroke="#5E6AD2" strokeWidth="3.5" strokeLinecap="round"/>
-                    <circle cx="12" cy="12" r="3" fill="#5E6AD2"/>
-                  </svg>
-                )}
-                {tool.name === "Asana" && (
-                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                    <circle cx="12" cy="7" r="3" fill="#F06A6A"/>
-                    <circle cx="7" cy="17" r="3" fill="#F06A6A"/>
-                    <circle cx="17" cy="17" r="3" fill="#F06A6A"/>
-                    <path d="M9 9l3 5M15 9l-3 5" stroke="#F06A6A" strokeWidth="1.5" strokeLinecap="round"/>
-                  </svg>
-                )}
-                {tool.name === "Todoist" && (
-                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                    <rect x="3" y="3" width="18" height="18" rx="4" fill="#E44332"/>
-                    <path d="M8 12l3 3 5-5" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/>
-                  </svg>
-                )}
-                {tool.name === "Zapier" && (
-                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                    <path d="M12 3v18M3 12h18" stroke="#FF4F00" strokeWidth="2.5" strokeLinecap="round"/>
-                    <path d="M6 6l12 12M18 6L6 18" stroke="#FF4F00" strokeWidth="1.8" strokeLinecap="round"/>
+                    <rect x="3" y="3" width="18" height="18" rx="3" fill="#111827"/>
+                    <path d="M8 16V8l8 8V8" stroke="white" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/>
                   </svg>
                 )}
                 {tool.name === "Zoom" && (
@@ -1023,16 +1078,27 @@ export default function LandingPage() {
                     <path d="M17 9l4-2v10l-4-2" fill="#2D8CFF"/>
                   </svg>
                 )}
-                <span className="font-semibold text-sm text-slate-700 dark:text-zinc-200 group-hover:text-slate-900 dark:group-hover:text-white transition-colors">
-                  {tool.name}
+                <span className="min-w-0">
+                  <span className="block truncate font-semibold text-sm text-slate-700 dark:text-zinc-200 group-hover:text-slate-900 dark:group-hover:text-white transition-colors">
+                    {tool.name}
+                  </span>
+                  <span
+                    className={`block text-[11px] font-medium ${
+                      tool.live
+                        ? "text-emerald-600 dark:text-emerald-400"
+                        : "text-slate-400 dark:text-zinc-500"
+                    }`}
+                  >
+                    {tool.live ? t.integrationLive : t.integrationSoon}
+                  </span>
                 </span>
               </div>
             ))}
           </div>
 
-          <div className="text-center text-xs text-slate-500 dark:text-zinc-500">
-            + many more via Zapier and direct API
-          </div>
+          <p className="text-center text-sm text-slate-500 dark:text-zinc-400 max-w-2xl mx-auto mb-12 leading-relaxed">
+            {t.integrationsNote}
+          </p>
 
           {/* Trust Grid */}
           <div className="text-center mb-6">
@@ -1050,9 +1116,6 @@ export default function LandingPage() {
             ))}
           </div>
 
-          <p className="text-center text-xs text-slate-500 dark:text-zinc-500 mt-6">
-            Enterprise-grade security coming soon • SOC 2 & GDPR compliant
-          </p>
         </div>
       </section>
 
@@ -1102,7 +1165,7 @@ export default function LandingPage() {
                 </div>
                 <div className="pt-0">
                   <div className="text-xs font-black text-violet-500 tracking-widest uppercase mb-1.5">
-                    Step {item.step}
+                    {t.demoStep} {item.step}
                   </div>
                   <h3 className="type-title text-xl sm:text-2xl mb-2 sm:mb-3">{t.steps[i].title}</h3>
                   <p className="text-slate-500 dark:text-zinc-400 leading-relaxed text-base sm:text-lg">{t.steps[i].desc}</p>
