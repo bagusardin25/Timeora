@@ -70,7 +70,6 @@ describe("WeeklyCalendar", () => {
 
   it("does not crash when saved view storage fails", async () => {
     const user = userEvent.setup();
-    vi.spyOn(window, "prompt").mockReturnValue("Focus View");
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
       throw new DOMException("Quota exceeded", "QuotaExceededError");
     });
@@ -85,7 +84,16 @@ describe("WeeklyCalendar", () => {
       />,
     );
 
-    await expect(user.click(screen.getByRole("button", { name: "+ Save" }))).resolves.toBeUndefined();
+    // Naming a saved view is an inline form now, not window.prompt().
+    await user.click(screen.getByRole("button", { name: "+ Save" }));
+    await user.type(
+      screen.getByRole("textbox", { name: "Name for this saved view" }),
+      "Focus View",
+    );
+    await expect(
+      user.click(screen.getByRole("button", { name: "Save" })),
+    ).resolves.toBeUndefined();
+
     expect(screen.getByRole("button", { name: "Focus View" })).toBeVisible();
   });
 

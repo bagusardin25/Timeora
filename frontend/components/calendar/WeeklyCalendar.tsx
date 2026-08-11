@@ -16,7 +16,7 @@ import type {
   EventContentArg,
 } from "@fullcalendar/core";
 import { CATEGORY_OPTIONS, getCategoryConfig } from "@/lib/categories";
-import { Plus, Filter, ChevronLeft, ChevronRight, Calendar } from "lucide-react";
+import { Plus, Filter, ChevronLeft, ChevronRight, ChevronDown, Calendar } from "lucide-react";
 import { motion } from "framer-motion";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
 import { useI18n } from "@/components/i18n-provider";
@@ -64,6 +64,19 @@ function normalizeSelectedCategories(categories: string[]): string[] {
 
 function formatCalendarDate(date: Date): string {
   return format(date, "yyyy-MM-dd");
+}
+
+/**
+ * Where the time grid should be scrolled on first paint.
+ *
+ * One hour before the current time so "now" sits just below the top edge,
+ * clamped into 07:00–17:00 so a late-night or very early session still lands
+ * on the working day rather than on empty rows.
+ */
+function initialScrollTime(): string {
+  const hour = new Date().getHours() - 1;
+  const clamped = Math.min(Math.max(hour, 7), 17);
+  return `${String(clamped).padStart(2, "0")}:00:00`;
 }
 
 function readCategoryPresets(): Record<string, string[]> {
@@ -214,10 +227,10 @@ export function WeeklyCalendar({
             {arg.event.title}
           </p>
           {arg.timeText && (
-            <p className={`text-[10px] ${subTextClass} truncate`}>{arg.timeText}</p>
+            <p className={`text-[11px] ${subTextClass} truncate`}>{arg.timeText}</p>
           )}
           {isLong && (
-            <p className={`text-[10px] ${subTextClass} truncate mt-0.5`}>
+            <p className={`text-[11px] ${subTextClass} truncate mt-0.5`}>
               ⏱ {Math.floor(durationMin / 60)}h{durationMin % 60 > 0 ? ` ${durationMin % 60}m` : ""}
             </p>
           )}
@@ -256,6 +269,9 @@ export function WeeklyCalendar({
 
   // Saved views / filter presets (localStorage)
   const [presets, setPresets] = React.useState<Record<string, string[]>>(readCategoryPresets);
+  const [isNamingPreset, setIsNamingPreset] = React.useState(false);
+  const [presetName, setPresetName] = React.useState("");
+  const [filtersOpen, setFiltersOpen] = React.useState(false);
 
   const saveCurrentAsPreset = (name: string) => {
     const presetName = name.trim();
@@ -348,9 +364,9 @@ export function WeeklyCalendar({
   };
 
   const views = [
-    { id: "dayGridMonth", label: "Month" },
-    { id: "timeGridWeek", label: "Week" },
-    { id: "timeGridDay", label: "Day" },
+    { id: "dayGridMonth", labelKey: "calendar.viewMonth" },
+    { id: "timeGridWeek", labelKey: "calendar.viewWeek" },
+    { id: "timeGridDay", labelKey: "calendar.viewDay" },
   ];
 
   return (
@@ -367,7 +383,7 @@ export function WeeklyCalendar({
               type="button"
               onClick={handlePrev}
               className="flex min-h-11 min-w-11 items-center justify-center rounded-lg hover:bg-white dark:hover:bg-zinc-700 text-slate-600 dark:text-slate-300 transition-colors cursor-pointer"
-              aria-label="Previous calendar range"
+              aria-label={t("calendar.previousRange")}
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
@@ -375,7 +391,7 @@ export function WeeklyCalendar({
               type="button"
               onClick={handleNext}
               className="flex min-h-11 min-w-11 items-center justify-center rounded-lg hover:bg-white dark:hover:bg-zinc-700 text-slate-600 dark:text-slate-300 transition-colors cursor-pointer"
-              aria-label="Next calendar range"
+              aria-label={t("calendar.nextRange")}
             >
               <ChevronRight className="w-4 h-4" />
             </button>
@@ -391,6 +407,7 @@ export function WeeklyCalendar({
                 type="button"
                 onClick={handlePrev}
                 className="flex min-h-8 min-w-8 items-center justify-center rounded-lg hover:bg-white dark:hover:bg-zinc-700 text-slate-600 dark:text-slate-300 transition-colors cursor-pointer"
+                aria-label={t("calendar.previousRange")}
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
@@ -398,6 +415,7 @@ export function WeeklyCalendar({
                 type="button"
                 onClick={handleNext}
                 className="flex min-h-8 min-w-8 items-center justify-center rounded-lg hover:bg-white dark:hover:bg-zinc-700 text-slate-600 dark:text-slate-300 transition-colors cursor-pointer"
+                aria-label={t("calendar.nextRange")}
               >
                 <ChevronRight className="w-4 h-4" />
               </button>
@@ -407,14 +425,17 @@ export function WeeklyCalendar({
             </h3>
           </div>
 
-          <div className="flex items-center justify-between sm:justify-end gap-2 w-full sm:w-auto overflow-x-auto scrollbar-hide">
+          {/* Wrap on narrow screens instead of scrolling: the row used
+              overflow-x-auto with a hidden scrollbar, which clipped the primary
+              "Add Event" off the right edge with no affordance to reveal it. */}
+          <div className="flex flex-wrap items-center justify-between gap-2 w-full sm:w-auto sm:flex-nowrap sm:justify-end">
             <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
                 onClick={handleToday}
                 className="shrink-0 min-h-11 px-3 sm:min-h-8 text-xs font-semibold rounded-xl bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 text-slate-600 dark:text-slate-300 border border-slate-200/50 dark:border-white/5 transition-colors cursor-pointer"
               >
-                Today
+                {t("calendar.today")}
               </button>
               <div className="flex shrink-0 bg-slate-100 dark:bg-zinc-800 p-0.5 rounded-xl border border-slate-200/50 dark:border-white/5 relative">
                 {views.map((v) => {
@@ -434,7 +455,7 @@ export function WeeklyCalendar({
                           transition={{ type: "spring", stiffness: 380, damping: 30 }}
                         />
                       )}
-                      <span className="relative z-10">{v.label}</span>
+                      <span className="relative z-10">{t(v.labelKey)}</span>
                     </button>
                   );
                 })}
@@ -457,34 +478,93 @@ export function WeeklyCalendar({
         </div>
       </div>
 
-      {/* Category filter bar */}
-      <div className="flex flex-col xl:flex-row xl:items-center gap-4 pb-3 border-b border-slate-100 dark:border-white/5">
+      {/* Category filter bar.
+          On phones the saved views + eight category chips stacked to roughly
+          the height of the viewport, pushing the calendar itself below the
+          fold. They collapse behind a disclosure there and stay inline from
+          sm upward, where there is room for them. */}
+      <button
+        type="button"
+        onClick={() => setFiltersOpen((open) => !open)}
+        aria-expanded={filtersOpen}
+        aria-controls="calendar-filter-bar"
+        className="flex min-h-11 items-center gap-2 self-start rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-600 sm:hidden dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
+      >
+        <Filter className="w-3.5 h-3.5" />
+        {t("calendar.filters")}
+        <span className="rounded-full bg-violet-100 px-1.5 py-0.5 text-[11px] font-bold text-violet-700 dark:bg-violet-950/50 dark:text-violet-300">
+          {selectedCategories.length}/{ALL_CATEGORY_KEYS.length}
+        </span>
+        <ChevronDown
+          className={`w-3.5 h-3.5 transition-transform ${filtersOpen ? "rotate-180" : ""}`}
+        />
+      </button>
+
+      <div
+        id="calendar-filter-bar"
+        className={`${filtersOpen ? "flex" : "hidden"} flex-col sm:flex xl:flex-row xl:items-center gap-4 pb-3 border-b border-slate-100 dark:border-white/5`}
+      >
         {/* Saved Views / Presets */}
         <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-          <span className="text-slate-400 dark:text-zinc-500 font-semibold mr-1">Views:</span>
+          <span className="text-slate-400 dark:text-zinc-500 font-semibold mr-1">{t("calendar.views")}:</span>
           {Object.keys(presets).map((name) => (
             <button
               key={name}
               onClick={() => applyPreset(presets[name])}
-              className="px-2.5 py-1 text-[10px] rounded-lg border bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-700 hover:bg-violet-50 dark:hover:bg-violet-950/30 transition-colors"
+              className="px-2.5 py-1 text-[11px] rounded-lg border bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-700 hover:bg-violet-50 dark:hover:bg-violet-950/30 transition-colors"
             >
               {name}
             </button>
           ))}
-          <button
-            onClick={() => {
-              const name = prompt("Save current filter as:", "My View");
-              if (name) saveCurrentAsPreset(name);
-            }}
-            className="px-2 py-1 text-[10px] text-violet-600 dark:text-violet-400 hover:text-violet-700 border border-dashed border-violet-300 dark:border-violet-800 rounded-lg"
-          >
-            + Save
-          </button>
+          {/* Inline rather than window.prompt(): the native dialog blocks the
+              page, cannot be styled or translated, and is unreachable to some
+              assistive tech. */}
+          {isNamingPreset ? (
+            <form
+              className="flex items-center gap-1"
+              onSubmit={(e) => {
+                e.preventDefault();
+                saveCurrentAsPreset(presetName);
+                setPresetName("");
+                setIsNamingPreset(false);
+              }}
+            >
+              <input
+                autoFocus
+                value={presetName}
+                onChange={(e) => setPresetName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") {
+                    setPresetName("");
+                    setIsNamingPreset(false);
+                  }
+                }}
+                aria-label={t("calendar.savedViewName")}
+                placeholder={t("calendar.savedViewPlaceholder")}
+                className="h-7 w-28 rounded-lg border border-violet-300 bg-white px-2 text-[11px] text-slate-700 outline-none dark:border-violet-800 dark:bg-zinc-900 dark:text-zinc-200"
+              />
+              <button
+                type="submit"
+                disabled={!presetName.trim()}
+                className="rounded-lg px-2 py-1 text-[11px] font-semibold text-violet-600 disabled:opacity-40 dark:text-violet-400"
+              >
+                {t("calendar.save")}
+              </button>
+            </form>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setIsNamingPreset(true)}
+              className="px-2 py-1 text-[11px] text-violet-600 dark:text-violet-400 hover:text-violet-700 border border-dashed border-violet-300 dark:border-violet-800 rounded-lg"
+            >
+              + {t("calendar.save")}
+            </button>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5 text-[11px] sm:text-xs">
           <span className="text-slate-400 dark:text-zinc-500 font-semibold mr-1 flex items-center gap-1">
-            <Filter className="w-3.5 h-3.5" /> Filter:
+            <Filter className="w-3.5 h-3.5" /> {t("calendar.filter")}:
           </span>
           
           {CATEGORY_OPTIONS.map(cat => {
@@ -504,8 +584,8 @@ export function WeeklyCalendar({
                 }`}
               >
                 <span className={`w-1.5 h-1.5 rounded-full ${isActive ? cat.dot : "bg-slate-300 dark:bg-zinc-700"}`} />
-                <span className="flex items-center gap-1.5"><CategoryIcon categoryKey={cat.key} className="w-3.5 h-3.5" /> {cat.label}</span>
-                <span className="ml-0.5 px-1.5 py-0.2 bg-black/5 dark:bg-white/10 rounded-full text-[9px] font-bold">
+                <span className="flex items-center gap-1.5"><CategoryIcon categoryKey={cat.key} className="w-3.5 h-3.5" /> {t(`categories.${cat.key}`)}</span>
+                <span className="ml-0.5 px-1.5 py-0.5 bg-slate-900/10 dark:bg-white/20 rounded-full text-[11px] font-bold tabular-nums text-slate-700 dark:text-slate-100">
                   {count}
                 </span>
               </button>
@@ -524,8 +604,8 @@ export function WeeklyCalendar({
             }`}
           >
             <span className={`w-1.5 h-1.5 rounded-full ${selectedCategories.includes(UNCATEGORIZED_CATEGORY_KEY) ? "bg-indigo-500" : "bg-slate-300 dark:bg-zinc-700"}`} />
-            <span className="flex items-center gap-1.5"><Calendar className="w-3.5 h-3.5" /> Uncategorized</span>
-            <span className="ml-0.5 px-1.5 py-0.2 bg-black/5 dark:bg-white/10 rounded-full text-[9px] font-bold">
+            <span className="flex items-center gap-1.5"><Calendar className="w-3.5 h-3.5" /> {t("categories.uncategorized")}</span>
+            <span className="ml-0.5 px-1.5 py-0.5 bg-slate-900/10 dark:bg-white/20 rounded-full text-[11px] font-bold tabular-nums text-slate-700 dark:text-slate-100">
               {categoryCounts[UNCATEGORIZED_CATEGORY_KEY] || 0}
             </span>
           </button>
@@ -541,7 +621,7 @@ export function WeeklyCalendar({
             }}
             className="min-h-11 text-[11px] text-violet-600 dark:text-violet-400 hover:text-violet-800 dark:hover:text-violet-300 transition-colors ml-2 font-semibold cursor-pointer sm:min-h-8"
           >
-            {selectedCategories.length === ALL_CATEGORY_KEYS.length ? "Clear All" : "Select All"}
+            {selectedCategories.length === ALL_CATEGORY_KEYS.length ? t("calendar.clearAll") : t("calendar.selectAll")}
           </button>
         </div>
       </div>
@@ -555,6 +635,10 @@ export function WeeklyCalendar({
           headerToolbar={false} // Custom toolbar active instead
           slotMinTime="06:00:00"
           slotMaxTime="23:00:00"
+          // The grid runs from 06:00 but almost nobody's day starts there, so
+          // the default view was several empty rows with the real schedule
+          // below the fold. Open one hour before now, clamped to working hours.
+          scrollTime={initialScrollTime()}
           allDaySlot={false}
           editable={true}
           selectable={true}

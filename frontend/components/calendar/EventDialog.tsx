@@ -266,7 +266,7 @@ export function EventDialog({
                               {alt.start_time.substring(0, 5)} ({alt.duration_minutes}m)
                             </span>
                             {alt.reason && (
-                              <span className="text-[10px] opacity-80 font-normal pl-4">{alt.reason}</span>
+                              <span className="text-[11px] opacity-80 font-normal pl-4">{alt.reason}</span>
                             )}
                           </motion.button>
                         ))}
@@ -351,7 +351,7 @@ export function EventDialog({
                     recurrence_rule: e.target.value || null,
                   })
                 }
-                className="min-h-11 w-full rounded-md border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-black/20 px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:min-h-10"
+                className="min-h-11 w-full rounded-md border border-zinc-200 dark:border-white/10 bg-background text-foreground [color-scheme:light] dark:[color-scheme:dark] px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:min-h-10"
               >
                 <option value="">{t("calendar.recurrenceNone")}</option>
                 <option value="daily">{t("calendar.recurrenceDaily")}</option>
@@ -418,12 +418,12 @@ export function EventDialog({
                   setCategoryManuallySet(Boolean(val));
                   setFormData({ ...formData, category: val });
                 }}
-                  className="min-h-11 w-full rounded-md border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-black/20 px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:min-h-10"
+                  className="min-h-11 w-full rounded-md border border-zinc-200 dark:border-white/10 bg-background text-foreground [color-scheme:light] dark:[color-scheme:dark] px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:min-h-10"
               >
                 <option value="">{t("calendar.noCategory")}</option>
                 {CATEGORY_OPTIONS.map((cat) => (
                   <option key={cat.key} value={cat.key}>
-                    {cat.label}
+                    {t(`categories.${cat.key}`)}
                   </option>
                 ))}
               </select>
