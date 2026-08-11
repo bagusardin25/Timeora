@@ -2,7 +2,7 @@ import httpx
 from fastapi import APIRouter, HTTPException, status
 
 from app.config import settings
-from app import data_access
+from app import data_access, local_auth
 from app.models import (
     AuthResponse,
     LoginRequest,
@@ -54,8 +54,42 @@ async def _post_supabase(url: str, payload: dict) -> httpx.Response:
         ) from exc
 
 
+# --------------------------------------------------------------------------- #
+# Local dev auth (SUPABASE_URL empty). Mirrors the data layer's Supabase-or-
+# direct-Postgres switch: no Supabase calls, tokens issued/verified locally.
+# --------------------------------------------------------------------------- #
+async def _register_local(body: RegisterRequest) -> AuthResponse:
+    if await local_auth.get_user_by_email(body.email):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Email already registered")
+    try:
+        user = await local_auth.create_user(body.email, body.password)
+    except local_auth.DuplicateUserError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Email already registered") from exc
+    access, refresh = local_auth.issue_tokens(user["id"], user["email"])
+    return AuthResponse(access_token=access, refresh_token=refresh)
+
+
+async def _login_local(body: LoginRequest) -> LoginResponse:
+    user = await local_auth.get_user_by_email(body.email)
+    if not user or not local_auth.verify_password(body.password, user.get("password_hash")):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
+    access, refresh = local_auth.issue_tokens(user["id"], user["email"])
+    return LoginResponse(access_token=access, refresh_token=refresh)
+
+
+async def _refresh_local(body: RefreshRequest) -> RefreshResponse:
+    try:
+        payload = local_auth.decode_refresh(body.refresh_token)
+    except Exception as exc:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Could not refresh session") from exc
+    access, refresh = local_auth.issue_tokens(payload["sub"], payload.get("email", ""))
+    return RefreshResponse(access_token=access, refresh_token=refresh)
+
+
 @router.post("/register", response_model=AuthResponse, status_code=status.HTTP_201_CREATED)
 async def register(body: RegisterRequest):
+    if local_auth.enabled():
+        return await _register_local(body)
     url = f"{settings.SUPABASE_URL}/auth/v1/admin/users"
     payload = {
         "email": body.email,
@@ -112,6 +146,8 @@ async def register(body: RegisterRequest):
 
 @router.post("/login", response_model=LoginResponse)
 async def login(body: LoginRequest):
+    if local_auth.enabled():
+        return await _login_local(body)
     url = f"{settings.SUPABASE_URL}/auth/v1/token?grant_type=password"
     payload = {"email": body.email, "password": body.password}
 
@@ -138,6 +174,8 @@ async def login(body: LoginRequest):
 @router.post("/refresh", response_model=RefreshResponse)
 async def refresh_session(body: RefreshRequest):
     """Refresh an expired session using a Supabase refresh token."""
+    if local_auth.enabled():
+        return await _refresh_local(body)
     url = f"{settings.SUPABASE_URL}/auth/v1/token?grant_type=refresh_token"
     resp = await _post_supabase(url, {"refresh_token": body.refresh_token})
 

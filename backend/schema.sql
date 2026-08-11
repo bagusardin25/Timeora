@@ -3,9 +3,12 @@
 
 -- Users table (auto-synced saat login lewat auth.py)
 CREATE TABLE IF NOT EXISTS users (
-    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    email       TEXT UNIQUE NOT NULL,
-    created_at  TIMESTAMPTZ DEFAULT NOW()
+    id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    email         TEXT UNIQUE NOT NULL,
+    -- Only populated in local dev auth mode (SUPABASE_URL empty). Stays NULL
+    -- for Supabase-backed deployments, where GoTrue owns credentials.
+    password_hash TEXT,
+    created_at    TIMESTAMPTZ DEFAULT NOW()
 );
 
 DO $$

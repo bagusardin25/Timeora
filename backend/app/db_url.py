@@ -51,11 +51,17 @@ def _extract_credentials(dsn: str) -> tuple[str | None, str | None]:
 def candidate_database_dsns() -> list[str]:
     candidates: list[str] = []
     raw = settings.DATABASE_URL.strip()
+    is_local = "localhost" in raw or "127.0.0.1" in raw
 
     project_ref = _project_ref_from_supabase_url()
     password = settings.SUPABASE_DB_PASSWORD or None
 
-    if raw and "localhost" not in raw and "127.0.0.1" not in raw:
+    if raw and is_local and not settings.SUPABASE_URL:
+        # Local development database (no Supabase): use the DSN directly and
+        # skip pooler derivation. Historically local DSNs were dropped in favor
+        # of the Supabase pooler, which broke pure-local dev.
+        candidates.append(_normalize_scheme(raw))
+    elif raw and not is_local:
         candidates.append(_normalize_scheme(raw))
         url_ref, url_password = _extract_credentials(raw)
         project_ref = project_ref or url_ref

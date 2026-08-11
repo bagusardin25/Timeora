@@ -10,6 +10,7 @@ from jwt import PyJWKClient
 from jwt.exceptions import PyJWKClientError
 
 from app.config import settings
+from app import local_auth
 
 security = HTTPBearer()
 
@@ -46,28 +47,35 @@ def _decode_token(token: str) -> dict:
         if cached and cached[0] > now:
             return cached[1]
 
-    header = jwt.get_unverified_header(token)
-    algorithm = header.get("alg")
-    issuer = _issuer()
-
-    if algorithm == "HS256":
-        if not settings.SUPABASE_JWT_SECRET:
-            raise jwt.InvalidKeyError("SUPABASE_JWT_SECRET is not configured")
-        key = settings.SUPABASE_JWT_SECRET
-    elif algorithm in ASYMMETRIC_ALGORITHMS:
-        jwks_url = f"{issuer}/.well-known/jwks.json"
-        key = _jwks_client(jwks_url).get_signing_key_from_jwt(token).key
+    if local_auth.enabled():
+        # Local dev mode (SUPABASE_URL empty): verify our own HS256 token and
+        # never touch Supabase JWKS/issuer (which is unconfigured here).
+        payload = local_auth.decode_token(token)
+        if payload.get("typ") == "refresh":
+            raise jwt.InvalidTokenError("Refresh token cannot be used for access")
     else:
-        raise jwt.InvalidAlgorithmError("Unsupported JWT signing algorithm")
+        header = jwt.get_unverified_header(token)
+        algorithm = header.get("alg")
+        issuer = _issuer()
 
-    payload = jwt.decode(
-        token,
-        key=key,
-        algorithms=[algorithm],
-        audience="authenticated",
-        issuer=issuer,
-        options={"require": REQUIRED_CLAIMS},
-    )
+        if algorithm == "HS256":
+            if not settings.SUPABASE_JWT_SECRET:
+                raise jwt.InvalidKeyError("SUPABASE_JWT_SECRET is not configured")
+            key = settings.SUPABASE_JWT_SECRET
+        elif algorithm in ASYMMETRIC_ALGORITHMS:
+            jwks_url = f"{issuer}/.well-known/jwks.json"
+            key = _jwks_client(jwks_url).get_signing_key_from_jwt(token).key
+        else:
+            raise jwt.InvalidAlgorithmError("Unsupported JWT signing algorithm")
+
+        payload = jwt.decode(
+            token,
+            key=key,
+            algorithms=[algorithm],
+            audience="authenticated",
+            issuer=issuer,
+            options={"require": REQUIRED_CLAIMS},
+        )
 
     exp = payload.get("exp")
     cache_until = now + _DECODE_CACHE_TTL_SECONDS
