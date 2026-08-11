@@ -1,10 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useState, useRef, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { LogOut, Brain, Download, Settings, User } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { LogOut, Brain, Download, Settings, User, AlertTriangle } from "lucide-react";
 import { WeeklyCalendar } from "@/components/calendar/WeeklyCalendar";
 import { EventDialog, EventData, ConflictData } from "@/components/calendar/EventDialog";
 import { DeleteConfirmDialog } from "@/components/calendar/DeleteConfirmDialog";
@@ -135,10 +142,9 @@ export default function DashboardPage() {
   const [currentTime, setCurrentTime] = useState<Date | null>(null);
   const [defaultDuration, setDefaultDuration] = useState(60);
   const [timezone, setTimezone] = useState<string>("");
-  const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
   const [accountInitials, setAccountInitials] = useState("?");
   const [accountLabel, setAccountLabel] = useState<string | null>(null);
-  const profileRef = useRef<HTMLDivElement>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   // Live clock for Right Now context (client-only to avoid hydration mismatch)
   useEffect(() => {
@@ -171,17 +177,6 @@ export default function DashboardPage() {
     setAccountInitials(getAccountInitials(displayName ?? email));
   }, []);
 
-  // Close profile dropdown on outside click
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (profileRef.current && !profileRef.current.contains(event.target as Node)) {
-        setProfileDropdownOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
-
   const loadEvents = useCallback(async (
     from = dateRange.from,
     to = dateRange.to,
@@ -189,6 +184,7 @@ export default function DashboardPage() {
     try {
       const data = await fetchEventsExpanded(from, to);
       setEvents(toCalendarEvents(data));
+      setLoadError(null);
     } catch (err) {
       // 401 clears session + AuthSessionWatcher → /login (duck-type: HMR breaks instanceof).
       if (isUnauthorizedError(err)) {
@@ -196,6 +192,9 @@ export default function DashboardPage() {
         return;
       }
       console.error("Failed to load events", err);
+      // Remember the failure: an empty `events` array after a failed fetch is
+      // not the same as an empty calendar, and must not render as "no events".
+      setLoadError(errorMessage(err, t("dashboard.loadEventsFailed")));
       toast.error(errorMessage(err, t("dashboard.loadEventsFailed")));
     }
   }, [dateRange.from, dateRange.to, router, t]);
@@ -220,7 +219,9 @@ export default function DashboardPage() {
     // Initial calendar window only; subsequent loads go through loadEvents/refreshAll.
     fetchEventsExpanded(INITIAL_DATE_RANGE.from, INITIAL_DATE_RANGE.to)
       .then((data) => {
-        if (!cancelled) setEvents(toCalendarEvents(data));
+        if (cancelled) return;
+        setEvents(toCalendarEvents(data));
+        setLoadError(null);
       })
       .catch((error: unknown) => {
         if (cancelled) return;
@@ -229,6 +230,7 @@ export default function DashboardPage() {
           return;
         }
         console.error("Failed to load events", error, { API_BASE_URL, API_CLIENT_BUILD });
+        setLoadError(errorMessage(error, "Failed to load events. Please try again."));
         toast.error(errorMessage(error, "Failed to load events. Please try again."));
       });
 
@@ -524,6 +526,49 @@ export default function DashboardPage() {
     }
   };
 
+  // "Right Now" context: the event in progress, else the next upcoming one.
+  // Keeps the sidebar card useful regardless of which tab is active.
+  const rightNowInfo = useMemo(() => {
+    if (!currentTime) return null;
+    const now = currentTime;
+    const parsed = events
+      .map((event) => {
+        const start = event.start instanceof Date ? event.start : new Date(event.start as string);
+        const ext = (event.extendedProps || {}) as { duration_minutes?: number };
+        const end = event.end
+          ? event.end instanceof Date ? event.end : new Date(event.end as string)
+          : new Date(start.getTime() + (ext.duration_minutes ?? 60) * 60_000);
+        return { title: String(event.title ?? ""), start, end };
+      })
+      .filter((event) => !Number.isNaN(event.start.getTime()) && !Number.isNaN(event.end.getTime()));
+
+    const current = parsed.find((event) => event.start <= now && event.end > now);
+    if (current) {
+      return { kind: "current" as const, title: current.title, endsLabel: format(current.end, "HH:mm") };
+    }
+    const next = parsed
+      .filter((event) => event.start > now)
+      .sort((a, b) => a.start.getTime() - b.start.getTime())[0];
+    if (next) {
+      return {
+        kind: "next" as const,
+        title: next.title,
+        startLabel: format(next.start, "HH:mm"),
+        minutesUntil: Math.max(0, Math.round((next.start.getTime() - now.getTime()) / 60_000)),
+      };
+    }
+    return { kind: "clear" as const };
+  }, [events, currentTime]);
+
+  const formatRightNowCountdown = (minutes: number): string => {
+    if (minutes < 1) return t("agenda.startingNow");
+    if (minutes < 60) return t("agenda.minutesLeft", { n: minutes });
+    const hours = Math.floor(minutes / 60);
+    const mins = minutes % 60;
+    if (mins === 0) return t("agenda.hoursLeft", { n: hours });
+    return t("agenda.hoursMinutesLeft", { h: hours, m: mins });
+  };
+
   return (
     <div
       className={[
@@ -577,7 +622,7 @@ export default function DashboardPage() {
           <span className="truncate text-sm text-slate-500 dark:text-zinc-400">
             {t("nav.askCalendar")}
           </span>
-          <kbd className="ml-auto hidden shrink-0 rounded-md border border-violet-200 bg-violet-50 px-1.5 py-0.5 font-mono text-[10px] text-violet-600 dark:border-violet-800/60 dark:bg-violet-950/60 dark:text-violet-400 sm:inline">
+          <kbd className="ml-auto hidden shrink-0 rounded-md border border-violet-200 bg-violet-50 px-1.5 py-0.5 font-mono text-[11px] text-violet-600 dark:border-violet-800/60 dark:bg-violet-950/60 dark:text-violet-400 sm:inline">
             ⌘K
           </kbd>
         </button>
@@ -588,81 +633,70 @@ export default function DashboardPage() {
             variant="ghost"
             size="icon"
             onClick={() => openAssistant()}
-            className="md:hidden size-10 rounded-xl"
+            className="md:hidden size-11 rounded-xl"
             aria-label={t("nav.openAiChatShort")}
           >
             <Brain className="w-4 h-4 text-violet-500" />
           </Button>
 
           <LanguageToggle compact />
-          <ThemeToggle />
+          <ThemeToggle className="size-11 sm:size-9" />
 
-          <div className="relative" ref={profileRef}>
-            <button
-              type="button"
-              onClick={() => setProfileDropdownOpen(!profileDropdownOpen)}
-              className="flex size-8 items-center justify-center rounded-full bg-gradient-to-br from-violet-500 to-indigo-500 text-xs font-bold uppercase text-white shadow-sm transition-transform hover:scale-105"
-              aria-label={accountLabel ? `${t("nav.accountMenu")}: ${accountLabel}` : t("nav.accountMenu")}
-              title={accountLabel ?? t("nav.accountMenu")}
-              aria-expanded={profileDropdownOpen}
-            >
-              {accountInitials}
-            </button>
-
-            {profileDropdownOpen && (
-              <div className="absolute right-0 z-50 mt-2 w-52 rounded-xl border border-slate-200 bg-white/95 py-1 text-sm shadow-xl backdrop-blur-sm dark:border-white/10 dark:bg-zinc-900/95">
-                {accountLabel ? (
-                  <div className="border-b border-slate-200 px-4 py-2 dark:border-white/10">
+          {/* Base UI Menu instead of a hand-rolled div: gives roving focus,
+              Escape to close, focus return to the trigger, and menu semantics. */}
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <button
+                  type="button"
+                  className="flex size-11 sm:size-8 items-center justify-center rounded-full bg-gradient-to-br from-violet-500 to-indigo-500 text-xs font-bold uppercase text-white shadow-sm transition-transform hover:scale-105"
+                  aria-label={accountLabel ? `${t("nav.accountMenu")}: ${accountLabel}` : t("nav.accountMenu")}
+                  title={accountLabel ?? t("nav.accountMenu")}
+                >
+                  {accountInitials}
+                </button>
+              }
+            />
+            <DropdownMenuContent align="end" className="w-56 p-1.5">
+              {accountLabel ? (
+                <>
+                  <div className="px-2 py-1.5">
                     <p className="truncate text-xs font-medium text-foreground">{accountLabel}</p>
-                    <p className="text-[10px] text-muted-foreground">{t("nav.signedIn")}</p>
+                    <p className="text-[11px] text-muted-foreground">{t("nav.signedIn")}</p>
                   </div>
-                ) : null}
-                <button
-                  type="button"
-                  onClick={() => {
-                    router.push("/profile");
-                    setProfileDropdownOpen(false);
-                  }}
-                  className="flex w-full items-center gap-2 px-4 py-2 text-left transition-colors hover:bg-slate-100 dark:hover:bg-zinc-800"
-                >
-                  <User className="w-4 h-4" /> {t("nav.profile")}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    router.push("/integrations");
-                    setProfileDropdownOpen(false);
-                  }}
-                  className="flex w-full items-center gap-2 px-4 py-2 text-left transition-colors hover:bg-slate-100 dark:hover:bg-zinc-800"
-                >
-                  <Settings className="w-4 h-4" /> {t("nav.integrations")}
-                </button>
-                <button
-                  type="button"
-                  data-testid="export-ics-button"
-                  disabled={exporting}
-                  onClick={() => {
-                    void handleExportIcs();
-                    setProfileDropdownOpen(false);
-                  }}
-                  className="flex w-full items-center gap-2 px-4 py-2 text-left transition-colors hover:bg-slate-100 disabled:opacity-50 dark:hover:bg-zinc-800"
-                >
-                  <Download className="w-4 h-4" /> {t("nav.exportIcs")}
-                </button>
-                <div className="my-1 border-t border-slate-200 dark:border-white/10" />
-                <button
-                  type="button"
-                  onClick={() => {
-                    handleLogout();
-                    setProfileDropdownOpen(false);
-                  }}
-                  className="flex w-full items-center gap-2 px-4 py-2 text-left text-rose-600 transition-colors hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/30"
-                >
-                  <LogOut className="w-4 h-4" /> {t("common.logout")}
-                </button>
-              </div>
-            )}
-          </div>
+                  <DropdownMenuSeparator />
+                </>
+              ) : null}
+              <DropdownMenuItem
+                className="gap-2 px-2 py-2"
+                onClick={() => router.push("/profile")}
+              >
+                <User className="w-4 h-4" /> {t("nav.profile")}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                className="gap-2 px-2 py-2"
+                onClick={() => router.push("/integrations")}
+              >
+                <Settings className="w-4 h-4" /> {t("nav.integrations")}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                data-testid="export-ics-button"
+                className="gap-2 px-2 py-2"
+                disabled={exporting}
+                onClick={() => void handleExportIcs()}
+              >
+                <Download className="w-4 h-4" /> {t("nav.exportIcs")}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                variant="destructive"
+                className="gap-2 px-2 py-2"
+                onClick={handleLogout}
+              >
+                <LogOut className="w-4 h-4" /> {t("common.logout")}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </header>
 
@@ -714,15 +748,10 @@ export default function DashboardPage() {
             transition={{ duration: 0.6, delay: 0.1, ease: [0.16, 1, 0.3, 1] }}
             className="rounded-3xl bg-white/70 dark:bg-zinc-900/60 p-4 sm:p-6 lg:p-8 backdrop-blur-2xl border border-slate-200/60 dark:border-white/10 shadow-[0_20px_60px_-15px_rgba(0,0,0,0.05)] ring-1 ring-slate-100 dark:ring-white/5"
           >
-            {/* Quick Actions Bar */}
+            {/* Smart-action shortcuts only. The primary "Add Event" lives in
+                the calendar toolbar below and is intentionally not repeated
+                here, so it stays the single obvious create action. */}
             <div className="mb-4 flex flex-wrap items-center gap-2 border-b border-slate-100 dark:border-white/5 pb-3">
-              <Button
-                size="sm"
-                onClick={handleAddEventClick}
-                className="rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 text-white hover:from-violet-700 hover:to-indigo-700 text-xs"
-              >
-                {t("dashboard.addEvent")}
-              </Button>
               <Button
                 variant="outline"
                 size="sm"
@@ -749,8 +778,39 @@ export default function DashboardPage() {
               </Button>
             </div>
 
+            {/* A failed fetch also leaves `events` empty, so it gets its own
+                state. Claiming "no events yet" when the request errored tells
+                the user their calendar is empty when it may be full. */}
+            {loadError && (
+              <div
+                role="alert"
+                className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300/70 bg-amber-50 px-3 py-2.5 text-sm dark:border-amber-800/60 dark:bg-amber-950/30"
+              >
+                <div className="flex min-w-0 items-start gap-2">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                  <div className="min-w-0">
+                    <p className="font-medium text-amber-900 dark:text-amber-200">
+                      {t("dashboard.loadEventsFailed")}
+                    </p>
+                    <p className="mt-0.5 text-xs break-words text-amber-800/80 dark:text-amber-300/80">
+                      {loadError}
+                    </p>
+                  </div>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-8 shrink-0 rounded-lg text-xs"
+                  onClick={() => refreshAll()}
+                >
+                  {t("common.retry")}
+                </Button>
+              </div>
+            )}
+
             {/* Compact empty state — no large promo card */}
-            {events.length === 0 && (
+            {!loadError && events.length === 0 && (
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/70 bg-slate-50/80 px-3 py-2 text-sm dark:border-white/10 dark:bg-zinc-900/50">
                 <p className="text-xs text-muted-foreground sm:text-sm">
                   {t("empty.noEvents")}
@@ -774,7 +834,7 @@ export default function DashboardPage() {
                   >
                     <Brain className="mr-1 h-3.5 w-3.5" />
                     {t("empty.ai")}
-                    <kbd className="ml-1.5 hidden rounded border border-violet-200/80 px-1 font-mono text-[10px] opacity-70 sm:inline dark:border-violet-800">
+                    <kbd className="ml-1.5 hidden rounded border border-violet-200/80 px-1 font-mono text-[11px] opacity-70 sm:inline dark:border-violet-800">
                       ⌘K
                     </kbd>
                   </Button>
@@ -808,21 +868,47 @@ export default function DashboardPage() {
             {/* Persistent "Right Now" Context + Sidebar Tabs */}
             <div className="rounded-2xl border border-slate-200/60 dark:border-white/10 bg-white/70 dark:bg-zinc-900/60 p-3 text-sm">
               <div className="flex items-center justify-between mb-1">
-                <span className="text-[10px] font-semibold tracking-widest text-violet-600 dark:text-violet-400">{t("dashboard.rightNow")}</span>
-                <span className="text-[10px] tabular-nums text-slate-400 dark:text-slate-500">
+                <span className="text-[11px] font-semibold tracking-widest text-violet-600 dark:text-violet-400">{t("dashboard.rightNow")}</span>
+                <span className="text-[11px] tabular-nums text-slate-400 dark:text-slate-500">
                   {currentTime 
                     ? currentTime.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) 
                     : '--:--'}
                 </span>
               </div>
               {timezone && (
-                <div className="text-[9px] text-slate-400 dark:text-slate-500 mb-1">
+                <div className="text-[11px] text-slate-400 dark:text-slate-500 mb-1">
                   {timezone.replace(/_/g, " ")}
                 </div>
               )}
-              <div className="text-xs text-slate-500 dark:text-slate-400">
-                {t("dashboard.rightNowHint")}
-              </div>
+              {rightNowInfo?.kind === "current" ? (
+                <div className="min-w-0">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-violet-600 dark:text-violet-400">
+                    {t("agenda.happeningNow")}
+                  </p>
+                  <p className="truncate text-sm font-semibold text-slate-800 dark:text-white">
+                    {rightNowInfo.title}
+                  </p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {t("agenda.endsAt", { time: rightNowInfo.endsLabel })}
+                  </p>
+                </div>
+              ) : rightNowInfo?.kind === "next" ? (
+                <div className="min-w-0">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">
+                    {t("agenda.nextUp")}
+                  </p>
+                  <p className="truncate text-sm font-semibold text-slate-800 dark:text-white">
+                    {rightNowInfo.title}
+                  </p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {rightNowInfo.startLabel} · {formatRightNowCountdown(rightNowInfo.minutesUntil)}
+                  </p>
+                </div>
+              ) : (
+                <div className="text-xs text-slate-500 dark:text-slate-400">
+                  {t("dashboard.rightNowHint")}
+                </div>
+              )}
             </div>
 
             <NotificationCenter events={events} />

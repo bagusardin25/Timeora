@@ -27,7 +27,7 @@ export function LanguageToggle({
         type="button"
         onClick={toggle}
         className={cn(
-          "inline-flex min-h-10 min-w-10 items-center justify-center gap-1 rounded-xl px-2 text-slate-600 transition-colors hover:bg-slate-100 dark:text-zinc-400 dark:hover:bg-zinc-800",
+          "inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-xl px-2 text-slate-600 transition-colors hover:bg-slate-100 sm:min-h-9 sm:min-w-9 dark:text-zinc-400 dark:hover:bg-zinc-800",
           className,
         )}
         aria-label={t("language.toggle")}
