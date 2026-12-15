@@ -105,3 +105,35 @@ export function savePreferences(preferences: UserPreferences): UserPreferences {
   }
   return normalized;
 }
+
+
+/** Shape the API uses (snake_case, nullable). */
+export type PreferencesPayload = {
+  timezone?: string | null;
+  locale?: Locale | null;
+  default_duration?: number | null;
+  work_start?: string | null;
+  work_end?: string | null;
+};
+
+export function toRemotePreferences(preferences: UserPreferences): PreferencesPayload {
+  return {
+    timezone: preferences.timezone.trim() || null,
+    locale: preferences.locale,
+    default_duration: preferences.defaultDuration,
+    work_start: preferences.workingHoursStart,
+    work_end: preferences.workingHoursEnd,
+  };
+}
+
+/** Server values win over local ones; unset server fields keep the local value. */
+export function mergeRemotePreferences(local: UserPreferences, remote: PreferencesPayload): UserPreferences {
+  return normalizePreferences({
+    ...local,
+    ...(remote.timezone ? { timezone: remote.timezone } : {}),
+    ...(remote.locale ? { locale: remote.locale } : {}),
+    ...(typeof remote.default_duration === "number" ? { defaultDuration: remote.default_duration } : {}),
+    ...(remote.work_start ? { workingHoursStart: remote.work_start } : {}),
+    ...(remote.work_end ? { workingHoursEnd: remote.work_end } : {}),
+  });
+}

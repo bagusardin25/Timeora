@@ -252,7 +252,7 @@ export const id: Dictionary = {
     defaultDuration: "Durasi Event Default (menit)",
     workStart: "Jam Kerja Mulai",
     workEnd: "Jam Kerja Selesai",
-    workHint: "Untuk sementara disimpan di perangkat ini. Saran ketersediaan akan memakainya di pembaruan berikutnya.",
+    workHint: "Dipakai untuk heatmap ketersediaan dan waktu kosong terbaik.",
     dataPrivacy: "Data & Privasi",
     dataPrivacyHint: "Kelola data Anda",
     exportAll: "Ekspor Semua Data",
@@ -266,7 +266,7 @@ export const id: Dictionary = {
     deleteFailed: "Akun gagal dihapus. Silakan coba lagi.",
     deleteAccountHint: "Hapus permanen akun dan semua data Anda",
     deleteButton: "Hapus",
-    localOnlyNote: "Untuk sementara preferensi disimpan di browser ini; sinkronisasi ke akun ada di roadmap kami.",
+    localOnlyNote: "Preferensi disimpan di akun Anda dan ikut ke semua perangkat. Template dan preset filter tetap di browser ini.",
   },
   insights: {
     title: "Wawasan Mingguan",

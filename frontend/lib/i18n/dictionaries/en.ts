@@ -250,7 +250,7 @@ export const en = {
     defaultDuration: "Default Event Duration (minutes)",
     workStart: "Working Hours Start",
     workEnd: "Working Hours End",
-    workHint: "Saved on this device for now. Availability suggestions will use them in an upcoming update.",
+    workHint: "Used for your availability heatmap and best free windows.",
     dataPrivacy: "Data & Privacy",
     dataPrivacyHint: "Manage your data",
     exportAll: "Export All Data",
@@ -264,7 +264,7 @@ export const en = {
     deleteFailed: "Could not delete your account. Please try again.",
     deleteAccountHint: "Permanently delete your account and all data",
     deleteButton: "Delete",
-    localOnlyNote: "Preferences are saved in this browser for now; syncing them to your account is on our roadmap.",
+    localOnlyNote: "Preferences are saved to your account and follow you to every device. Templates and filter presets stay in this browser.",
   },
   insights: {
     title: "Weekly Insights",

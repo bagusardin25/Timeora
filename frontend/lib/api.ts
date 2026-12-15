@@ -637,6 +637,23 @@ export async function signOut(): Promise<void> {
   }
 }
 
+/** Account-level preferences as the API stores them (all optional). */
+export type RemotePreferences = {
+  timezone?: string | null;
+  locale?: 'en' | 'id' | null;
+  default_duration?: number | null;
+  work_start?: string | null;
+  work_end?: string | null;
+};
+
+export async function fetchRemotePreferences(): Promise<RemotePreferences> {
+  return fetchApi<RemotePreferences>('/me/preferences');
+}
+
+export async function saveRemotePreferences(prefs: RemotePreferences): Promise<RemotePreferences> {
+  return fetchApi<RemotePreferences>('/me/preferences', { method: 'PUT', body: JSON.stringify(prefs) });
+}
+
 /** Change the password; the server re-checks the current one first. */
 export async function changePassword(currentPassword: string, newPassword: string): Promise<void> {
   await fetchApi<null>('/auth/password', {

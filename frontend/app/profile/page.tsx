@@ -9,11 +9,13 @@ import { Label } from "@/components/ui/label";
 import { ArrowLeft, Save, User, Clock, Shield, Trash2, Download } from "lucide-react";
 import {
   DEFAULT_PREFERENCES,
+  mergeRemotePreferences,
   readStoredPreferences,
   savePreferences,
+  toRemotePreferences,
   type UserPreferences,
 } from "@/lib/preferences";
-import { changePassword, deleteAccount, exportIcs } from "@/lib/api";
+import { changePassword, deleteAccount, exportIcs, fetchRemotePreferences, saveRemotePreferences } from "@/lib/api";
 import { getTokenEmail } from "@/lib/session";
 import { LanguageToggle } from "@/components/language-toggle";
 import { useI18n } from "@/components/i18n-provider";
@@ -70,13 +72,27 @@ export default function ProfilePage() {
     const detected = Intl.DateTimeFormat().resolvedOptions().timeZone;
     const stored = readStoredPreferences(detected);
     setPreferences({ ...stored, locale });
+
+    // Account preferences follow the user across devices; the browser copy
+    // is a cache. A failed fetch leaves the local values in place.
+    let cancelled = false;
+    fetchRemotePreferences()
+      .then((remote) => {
+        if (cancelled) return;
+        const merged = savePreferences(mergeRemotePreferences({ ...stored, locale }, remote));
+        setPreferences(merged);
+      })
+      .catch((error: unknown) => console.warn("Could not load account preferences", error));
+    return () => {
+      cancelled = true;
+    };
   }, [router, locale]);
 
   const handleChange = (key: keyof UserPreferences, value: string | number) => {
     setPreferences((prev) => ({ ...prev, [key]: value }));
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     setIsSaving(true);
     setMessage(null);
 
@@ -85,8 +101,7 @@ export default function ProfilePage() {
       setPreferences(normalized);
       setStoredLocale(normalized.locale);
       setLocale(normalized.locale);
-
-      // Optional: sync to backend later
+      await saveRemotePreferences(toRemotePreferences(normalized));
       setMessage(t("profile.saved"));
       setTimeout(() => setMessage(null), 2500);
     } catch {
