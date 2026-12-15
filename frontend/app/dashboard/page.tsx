@@ -43,7 +43,8 @@ import { NotificationCenter } from "@/components/NotificationCenter";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { LanguageToggle } from "@/components/language-toggle";
 import { useI18n } from "@/components/i18n-provider";
-import { baseEventId } from "@/lib/eventIds";
+import { baseEventId, occurrenceDate } from "@/lib/eventIds";
+import { RecurringScopeDialog, type RecurringScope } from "@/components/calendar/RecurringScopeDialog";
 import { readStoredPreferences } from "@/lib/preferences";
 import { motion, AnimatePresence } from "framer-motion";
 import type {
@@ -62,6 +63,7 @@ type CalendarExtendedProps = {
   duration_minutes?: number;
   participants?: string;
   recurrence_rule?: string | null;
+  recurrence_until?: string | null;
   category?: string | null;
   description?: string;
   location_url?: string | null;
@@ -104,6 +106,7 @@ function toCalendarEvents(events: ApiEvent[]): EventInput[] {
         duration_minutes: event.duration_minutes,
         participants: event.participants || "",
         recurrence_rule: event.recurrence_rule || null,
+        recurrence_until: event.recurrence_until || null,
         category: event.category || null,
         description: event.description || "",
         location_url: event.location_url || null,
@@ -142,7 +145,13 @@ export default function DashboardPage() {
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [assistantContext, setAssistantContext] = useState<EventData | null>(null);
   const [undoDelete, setUndoDelete] = useState<{ id: string; title: string } | null>(null);
-  const [deleteConfirmTarget, setDeleteConfirmTarget] = useState<{ id: string; title?: string } | null>(null);
+  const [deleteConfirmTarget, setDeleteConfirmTarget] = useState<{
+    id: string;
+    title?: string;
+    occurrenceDate?: string | null;
+  } | null>(null);
+  // An edit of one occurrence of a series waits here until the user picks a scope.
+  const [pendingScopedSave, setPendingScopedSave] = useState<EventData | null>(null);
   const [dateRange, setDateRange] = useState<DateRange>(INITIAL_DATE_RANGE);
   const [exporting, setExporting] = useState(false);
   const [insightsRefreshKey, setInsightsRefreshKey] = useState(0);
@@ -372,12 +381,14 @@ export default function DashboardPage() {
     const extendedProps = event.extendedProps as CalendarExtendedProps;
     setSelectedEvent({
       id: baseEventId(event.id),
+      occurrence_date: occurrenceDate(event.id),
       title: event.title,
       date: format(event.start, "yyyy-MM-dd"),
       start_time: format(event.start, "HH:mm:ss"),
       duration_minutes: extendedProps.duration_minutes || 60,
       participants: extendedProps.participants || "",
       recurrence_rule: extendedProps.recurrence_rule || null,
+      recurrence_until: extendedProps.recurrence_until || null,
       category: extendedProps.category || null,
       description: extendedProps.description || "",
       location_url: extendedProps.location_url || null,
@@ -397,12 +408,14 @@ export default function DashboardPage() {
     const ext = (calEvent.extendedProps || {}) as CalendarExtendedProps;
     setSelectedEvent({
       id: baseEventId(String(calEvent.id)),
+      occurrence_date: occurrenceDate(String(calEvent.id)),
       title: calEvent.title as string,
       date: format(start, "yyyy-MM-dd"),
       start_time: format(start, "HH:mm:ss"),
       duration_minutes: ext.duration_minutes || 60,
       participants: ext.participants || "",
       recurrence_rule: ext.recurrence_rule || null,
+      recurrence_until: ext.recurrence_until || null,
       category: ext.category || null,
       description: ext.description || "",
       location_url: ext.location_url || null,
@@ -423,15 +436,26 @@ export default function DashboardPage() {
       return;
     }
     const end = event.end || new Date(event.start.getTime() + 60 * 60_000);
+    const occurrence = occurrenceDate(event.id);
+    const moved = {
+      date: format(event.start, "yyyy-MM-dd"),
+      start_time: format(event.start, "HH:mm:ss"),
+      duration_minutes: (end.getTime() - event.start.getTime()) / 60_000,
+    };
     try {
-      await fetchApi(`/events/${baseEventId(event.id)}`, {
-        method: "PUT",
-        body: JSON.stringify({
-          date: format(event.start, "yyyy-MM-dd"),
-          start_time: format(event.start, "HH:mm:ss"),
-          duration_minutes: (end.getTime() - event.start.getTime()) / 60_000,
-        }),
-      });
+      if (occurrence) {
+        // Moving one occurrence must not drag the whole series along.
+        await fetchApi(`/events/${baseEventId(event.id)}/occurrences/${occurrence}`, {
+          method: "PUT",
+          body: JSON.stringify(moved),
+        });
+        toast.success(t("recurring.occurrenceMoved"));
+      } else {
+        await fetchApi(`/events/${baseEventId(event.id)}`, {
+          method: "PUT",
+          body: JSON.stringify(moved),
+        });
+      }
       refreshAll();
     } catch (err: unknown) {
       arg.revert();
@@ -449,24 +473,44 @@ export default function DashboardPage() {
   };
 
   const handleSaveEvent = async (data: EventData) => {
+    // Editing one occurrence of a series: ask whether it applies to all of them.
+    if (data.id && data.occurrence_date && data.recurrence_rule) {
+      setPendingScopedSave(data);
+      return;
+    }
+    await performSave(data);
+  };
+
+  const performSave = async (data: EventData, scope?: RecurringScope) => {
     setIsSaving(true);
     try {
-      if (data.id) {
+      const fields = {
+        title: data.title,
+        start_time: data.start_time,
+        duration_minutes: data.duration_minutes,
+        participants: data.participants,
+        category: data.category || null,
+        description: data.description,
+        location_url: data.location_url || null,
+        priority: data.priority,
+        tags: data.tags,
+        reminder_minutes: data.reminder_minutes ?? null,
+      };
+      if (data.id && scope === "this" && data.occurrence_date) {
+        await fetchApi(`/events/${data.id}/occurrences/${data.occurrence_date}`, {
+          method: "PUT",
+          body: JSON.stringify({ ...fields, date: data.date }),
+        });
+      } else if (data.id) {
         await fetchApi(`/events/${data.id}`, {
           method: "PUT",
           body: JSON.stringify({
-             title: data.title,
-             date: data.date,
-             start_time: data.start_time,
-             duration_minutes: data.duration_minutes,
-             participants: data.participants,
-             recurrence_rule: data.recurrence_rule || null,
-             category: data.category || null,
-             description: data.description,
-             location_url: data.location_url || null,
-             priority: data.priority,
-             tags: data.tags,
-             reminder_minutes: data.reminder_minutes ?? null,
+            ...fields,
+            // From an occurrence, "all events" keeps the series' own start
+            // date; sending the occurrence date would drop earlier ones.
+            ...(scope === "all" ? {} : { date: data.date }),
+            recurrence_rule: data.recurrence_rule || null,
+            recurrence_until: data.recurrence_rule ? data.recurrence_until || null : null,
           }),
         });
       } else {
@@ -479,6 +523,7 @@ export default function DashboardPage() {
             duration_minutes: data.duration_minutes,
             participants: data.participants,
             recurrence_rule: data.recurrence_rule || null,
+            recurrence_until: data.recurrence_rule ? data.recurrence_until || null : null,
             category: data.category || null,
             description: data.description,
             location_url: data.location_url || null,
@@ -488,6 +533,7 @@ export default function DashboardPage() {
           }),
         });
       }
+      setPendingScopedSave(null);
       setConflictData(null);
       setIsDialogOpen(false);
       refreshAll();
@@ -507,15 +553,23 @@ export default function DashboardPage() {
     }
   };
 
-  const handleDeleteEvent = (id: string, title?: string) => {
-    setDeleteConfirmTarget({ id, title });
+  const handleDeleteEvent = (id: string, title?: string, occurrence?: string | null) => {
+    setDeleteConfirmTarget({ id, title, occurrenceDate: occurrence ?? occurrenceDate(id) });
   };
 
-  const confirmDelete = async () => {
+  const confirmDelete = async (scope: RecurringScope = "all") => {
     if (!deleteConfirmTarget) return;
     setIsSaving(true);
     try {
       const baseId = baseEventId(deleteConfirmTarget.id);
+      if (scope === "this" && deleteConfirmTarget.occurrenceDate) {
+        await fetchApi(`/events/${baseId}/occurrences/${deleteConfirmTarget.occurrenceDate}`, { method: "DELETE" });
+        setIsDialogOpen(false);
+        setDeleteConfirmTarget(null);
+        toast.success(t("recurring.occurrenceDeleted"));
+        refreshAll();
+        return;
+      }
       await fetchApi(`/events/${baseId}`, {
         method: "DELETE",
       });
@@ -1017,7 +1071,7 @@ export default function DashboardPage() {
           }}
           initialData={selectedEvent}
           onSave={handleSaveEvent}
-          onDelete={handleDeleteEvent}
+          onDelete={(id, title) => handleDeleteEvent(id, title, selectedEvent?.occurrence_date)}
           isSaving={isSaving}
           conflictData={conflictData}
           onClearConflict={() => setConflictData(null)}
@@ -1045,11 +1099,25 @@ export default function DashboardPage() {
         }}
       />
       <DeleteConfirmDialog
-        open={!!deleteConfirmTarget}
+        open={!!deleteConfirmTarget && !deleteConfirmTarget.occurrenceDate}
         onOpenChange={(open) => { if (!open) setDeleteConfirmTarget(null); }}
         eventTitle={deleteConfirmTarget?.title}
-        onConfirm={confirmDelete}
+        onConfirm={() => void confirmDelete("all")}
         isDeleting={isSaving}
+      />
+      <RecurringScopeDialog
+        open={!!deleteConfirmTarget?.occurrenceDate}
+        mode="delete"
+        busy={isSaving}
+        onChoose={(scope) => void confirmDelete(scope)}
+        onCancel={() => setDeleteConfirmTarget(null)}
+      />
+      <RecurringScopeDialog
+        open={!!pendingScopedSave}
+        mode="edit"
+        busy={isSaving}
+        onChoose={(scope) => { if (pendingScopedSave) void performSave(pendingScopedSave, scope); }}
+        onCancel={() => setPendingScopedSave(null)}
       />
       <Toaster richColors closeButton />
     </div>

@@ -24,6 +24,11 @@ vi.mock("next/image", () => ({
 
 vi.mock("@/lib/api", () => ({
   exportIcs: vi.fn(),
+  // Account preferences: nothing stored server-side in these tests.
+  fetchRemotePreferences: vi.fn().mockResolvedValue({}),
+  saveRemotePreferences: vi.fn().mockResolvedValue({}),
+  changePassword: vi.fn(),
+  deleteAccount: vi.fn(),
 }));
 
 const exportIcsMock = vi.mocked(exportIcs);

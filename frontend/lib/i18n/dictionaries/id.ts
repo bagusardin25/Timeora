@@ -359,6 +359,17 @@ export const id: Dictionary = {
     comingSoon: "Segera hadir",
     emailNoticesHint: "Mengirim pemberitahuan buat, ubah, dan batalkan ke email peserta.",
   },
+  recurring: {
+    editTitle: "Ubah event berulang",
+    deleteTitle: "Hapus event berulang",
+    scopeDesc: "Terapkan ke kejadian ini saja, atau ke semua event dalam seri?",
+    thisEvent: "Hanya event ini",
+    allEvents: "Semua event dalam seri",
+    occurrenceMoved: "Hanya kejadian ini yang dipindahkan.",
+    occurrenceDeleted: "Kejadian ini dihapus; event lain dalam seri tetap ada.",
+    endsOn: "Berakhir pada",
+    endsOnHint: "Kosongkan agar berulang tanpa tanggal akhir.",
+  },
   heatmap: {
     title: "Ketersediaan",
     freePct: "{pct}% kosong",

@@ -357,6 +357,17 @@ export const en = {
     comingSoonDesc: "Two-way sync with these apps is on our roadmap. Until then, use .ics import and export above.",
     comingSoon: "Coming soon",
   },
+  recurring: {
+    editTitle: "Edit recurring event",
+    deleteTitle: "Delete recurring event",
+    scopeDesc: "Apply this to just this occurrence, or to every event in the series?",
+    thisEvent: "Only this event",
+    allEvents: "All events in the series",
+    occurrenceMoved: "Only this occurrence was moved.",
+    occurrenceDeleted: "This occurrence was removed; the rest of the series stays.",
+    endsOn: "Ends on",
+    endsOnHint: "Leave empty to repeat with no end date.",
+  },
   heatmap: {
     title: "Availability",
     freePct: "{pct}% free",

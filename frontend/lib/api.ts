@@ -479,6 +479,7 @@ export type ApiEvent = {
   duration_minutes: number;
   participants?: string;
   recurrence_rule?: string | null;
+  recurrence_until?: string | null;
   category?: string | null;
   description: string;
   location_url?: string | null;
