@@ -698,3 +698,9 @@ export async function createCalendarFeed(): Promise<CalendarFeed> {
 export async function deleteCalendarFeed(): Promise<void> {
   await fetchApi<null>('/me/calendar-feed', { method: 'DELETE' });
 }
+
+/** Events whose title, notes, people, link, category or tags contain every word. */
+export async function searchEvents(query: string, limit = 20): Promise<ApiEvent[]> {
+  const params = new URLSearchParams({ q: query, limit: String(limit) });
+  return fetchApi<ApiEvent[]>(`/events/search?${params.toString()}`);
+}

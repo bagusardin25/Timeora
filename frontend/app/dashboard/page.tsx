@@ -11,7 +11,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { LogOut, Brain, Download, Settings, User, AlertTriangle } from "lucide-react";
+import { LogOut, Brain, Download, Settings, User, AlertTriangle, Search } from "lucide-react";
 import { WeeklyCalendar } from "@/components/calendar/WeeklyCalendar";
 import { EventDialog, EventData, ConflictData } from "@/components/calendar/EventDialog";
 import { DeleteConfirmDialog } from "@/components/calendar/DeleteConfirmDialog";
@@ -46,6 +46,7 @@ import { useI18n } from "@/components/i18n-provider";
 import { baseEventId, occurrenceDate } from "@/lib/eventIds";
 import { RecurringScopeDialog, type RecurringScope } from "@/components/calendar/RecurringScopeDialog";
 import { OnboardingDialog } from "@/components/OnboardingDialog";
+import { EventSearchDialog } from "@/components/EventSearchDialog";
 import { readStoredPreferences } from "@/lib/preferences";
 import { motion, AnimatePresence } from "framer-motion";
 import type {
@@ -151,6 +152,8 @@ export default function DashboardPage() {
     title?: string;
     occurrenceDate?: string | null;
   } | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [focusDate, setFocusDate] = useState<string | null>(null);
   // An edit of one occurrence of a series waits here until the user picks a scope.
   const [pendingScopedSave, setPendingScopedSave] = useState<EventData | null>(null);
   const [dateRange, setDateRange] = useState<DateRange>(INITIAL_DATE_RANGE);
@@ -423,6 +426,42 @@ export default function DashboardPage() {
       priority: ext.priority || "normal",
       tags: ext.tags || [],
       reminder_minutes: ext.reminder_minutes ?? null,
+    });
+    setConflictData(null);
+    setIsDialogOpen(true);
+  };
+
+  // "/" opens event search unless the user is typing somewhere.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (target && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))) return;
+      e.preventDefault();
+      setSearchOpen(true);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const handleSearchSelect = (event: ApiEvent) => {
+    setFocusDate(event.date);
+    setSelectedEvent({
+      id: event.id,
+      occurrence_date: null,
+      title: event.title,
+      date: event.date,
+      start_time: event.start_time,
+      duration_minutes: event.duration_minutes || 60,
+      participants: event.participants || "",
+      recurrence_rule: event.recurrence_rule || null,
+      recurrence_until: event.recurrence_until || null,
+      category: event.category || null,
+      description: event.description || "",
+      location_url: event.location_url || null,
+      priority: event.priority || "normal",
+      tags: event.tags || [],
+      reminder_minutes: event.reminder_minutes ?? null,
     });
     setConflictData(null);
     setIsDialogOpen(true);
@@ -709,6 +748,16 @@ export default function DashboardPage() {
             <Brain className="w-4 h-4 text-violet-500" />
           </Button>
 
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => setSearchOpen(true)}
+            className="size-11 sm:size-9 rounded-xl"
+            aria-label={t("search.open")}
+            title={`${t("search.open")} (/)`}
+          >
+            <Search className="w-4 h-4" />
+          </Button>
           <LanguageToggle compact />
           <ThemeToggle className="size-11 sm:size-9" />
 
@@ -926,6 +975,7 @@ export default function DashboardPage() {
                 if (event.id) void handleDeleteEvent(event.id, event.title);
               }}
               onEventAskAI={(event) => openAssistant(event)}
+              focusDate={focusDate}
             />
           </motion.div>
           <div
@@ -1120,6 +1170,7 @@ export default function DashboardPage() {
         onChoose={(scope) => { if (pendingScopedSave) void performSave(pendingScopedSave, scope); }}
         onCancel={() => setPendingScopedSave(null)}
       />
+      <EventSearchDialog open={searchOpen} onOpenChange={setSearchOpen} onSelect={handleSearchSelect} />
       <OnboardingDialog
         onComplete={(prefs) => {
           setDefaultDuration(prefs.defaultDuration);

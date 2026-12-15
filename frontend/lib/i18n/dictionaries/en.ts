@@ -361,6 +361,16 @@ export const en = {
     comingSoonDesc: "Two-way sync with these apps is on our roadmap. Until then, use the subscription link or .ics files above.",
     comingSoon: "Coming soon",
   },
+  search: {
+    open: "Search events",
+    title: "Search events",
+    hint: "Find events by title, notes, people, link or tag. Press / anywhere on the dashboard.",
+    placeholder: "e.g. budget review, rina@…",
+    searching: "Searching…",
+    empty: "No events match “{query}”.",
+    failed: "Search failed. Please try again.",
+    repeats: "Repeats",
+  },
   feed: {
     title: "Subscribe from Google, Apple or Outlook",
     subtitle: "A private link your calendar app checks for changes, so Timeora events show up there and stay updated (read-only).",

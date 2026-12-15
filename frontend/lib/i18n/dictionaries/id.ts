@@ -363,6 +363,16 @@ export const id: Dictionary = {
     comingSoon: "Segera hadir",
     emailNoticesHint: "Mengirim pemberitahuan buat, ubah, dan batalkan ke email peserta.",
   },
+  search: {
+    open: "Cari event",
+    title: "Cari event",
+    hint: "Cari event berdasarkan judul, catatan, peserta, link, atau tag. Tekan / di mana saja di dashboard.",
+    placeholder: "mis. review anggaran, rina@…",
+    searching: "Mencari…",
+    empty: "Tidak ada event yang cocok dengan “{query}”.",
+    failed: "Pencarian gagal. Coba lagi.",
+    repeats: "Berulang",
+  },
   feed: {
     title: "Langganan dari Google, Apple, atau Outlook",
     subtitle: "Link pribadi yang dicek aplikasi kalendermu, jadi event Timeora muncul di sana dan selalu ikut terbarui (hanya baca).",
