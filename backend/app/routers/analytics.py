@@ -12,6 +12,7 @@ from app.auth import get_current_user
 from app import data_access
 from app.core.analytics import plan_block_focus_time, plan_spread_load, weekly_summary
 from app.core.availability import availability_heatmap
+from app.user_time import default_timezone, today_in, user_timezone
 from app.models import (
     AvailabilityHeatmap,
     EventCreate,
@@ -33,7 +34,7 @@ def _events_as_dicts(events) -> list[dict]:
     return event_dicts
 
 
-def _reference_date(ref_date: str | None) -> date:
+def _reference_date(ref_date: str | None, tz: str | None = None) -> date:
     if ref_date:
         try:
             return date.fromisoformat(ref_date)
@@ -42,16 +43,17 @@ def _reference_date(ref_date: str | None) -> date:
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="date must be a valid YYYY-MM-DD date",
             ) from exc
-    return datetime.now().date()
+    return today_in(tz or default_timezone())
 
 
 @router.get("/analytics/week", response_model=WeeklyInsight)
 async def get_weekly_insights(
     ref_date: str | None = Query(None, alias="date", description="YYYY-MM-DD reference date; defaults to today"),
     user: dict = Depends(get_current_user),
+    tz: str = Depends(user_timezone),
 ):
     """Return weekly analytics for the authenticated user."""
-    reference = _reference_date(ref_date)
+    reference = _reference_date(ref_date, tz)
     all_events = await data_access.list_events(user["id"])
     result = weekly_summary(_events_as_dicts(all_events), reference_date=reference)
     return WeeklyInsight(**result)
@@ -61,9 +63,10 @@ async def get_weekly_insights(
 async def get_availability_heatmap(
     ref_date: str | None = Query(None, alias="date", description="YYYY-MM-DD reference date; defaults to today"),
     user: dict = Depends(get_current_user),
+    tz: str = Depends(user_timezone),
 ):
     """Return a weekly hour-by-day availability heatmap."""
-    reference = _reference_date(ref_date)
+    reference = _reference_date(ref_date, tz)
     all_events = await data_access.list_events(user["id"])
     result = availability_heatmap(_events_as_dicts(all_events), reference_date=reference)
     return AvailabilityHeatmap(**result)
@@ -73,9 +76,10 @@ async def get_availability_heatmap(
 async def apply_block_focus(
     ref_date: str | None = Query(None, alias="date"),
     user: dict = Depends(get_current_user),
+    tz: str = Depends(user_timezone),
 ):
     """Create a 2-hour focus block on the lightest weekday."""
-    reference = _reference_date(ref_date)
+    reference = _reference_date(ref_date, tz)
     all_events = await data_access.list_events(user["id"])
     event_dicts = _events_as_dicts(all_events)
 
@@ -101,9 +105,10 @@ async def apply_block_focus(
 async def apply_spread_load(
     ref_date: str | None = Query(None, alias="date"),
     user: dict = Depends(get_current_user),
+    tz: str = Depends(user_timezone),
 ):
     """Move the shortest event from the heaviest weekday to the lightest."""
-    reference = _reference_date(ref_date)
+    reference = _reference_date(ref_date, tz)
     all_events = await data_access.list_events(user["id"])
     event_dicts = _events_as_dicts(all_events)
 
