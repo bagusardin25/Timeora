@@ -210,6 +210,8 @@ export const en = {
     description: "Description",
     location: "Location / meeting URL",
     meetingLink: "Meeting link",
+    addVideoCall: "Video call",
+    videoCallHint: "Free Jitsi Meet room: anyone with the link can join, no account needed.",
     priority: "Priority",
     category: "Category",
     noCategory: "— No category —",

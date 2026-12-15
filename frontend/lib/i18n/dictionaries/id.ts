@@ -212,6 +212,8 @@ export const id: Dictionary = {
     description: "Deskripsi",
     location: "Lokasi / URL meeting",
     meetingLink: "Link meeting",
+    addVideoCall: "Video call",
+    videoCallHint: "Ruang Jitsi Meet gratis: siapa pun yang punya link bisa bergabung tanpa akun.",
     priority: "Prioritas",
     category: "Kategori",
     noCategory: "— Tanpa kategori —",
