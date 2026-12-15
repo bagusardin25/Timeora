@@ -21,6 +21,12 @@ export const API_BASE_URL = resolveApiBaseUrl();
 export const API_CLIENT_BUILD = 'timeora-api-v7-session';
 
 const SESSION_EXPIRED_MESSAGE = 'Your session has expired. Please sign in again.';
+const SERVICE_UNAVAILABLE_MESSAGE = 'The server is unavailable right now. Please try again.';
+const TIMEOUT_MESSAGE = 'The request timed out. Please try again.';
+const NETWORK_MESSAGE = 'Network error. Check your connection and try again.';
+
+/** Auth calls that must never trigger a token refresh (avoids refresh loops). */
+const NO_REFRESH_ENDPOINTS = /^\/auth\/(login|register|refresh)\b/;
 
 /** Duck-type 401 checks (HMR can break `instanceof ApiError`). */
 export function isUnauthorizedError(error: unknown): boolean {
@@ -49,6 +55,13 @@ function asRecord(value: unknown): JsonRecord {
 function errorMessage(data: JsonRecord, defaultMessage: string): string {
   const detail = data.detail;
   if (typeof detail === 'string') return detail;
+  // FastAPI validation errors: [{ loc, msg, type }, ...]
+  if (Array.isArray(detail)) {
+    const messages = detail
+      .map((item) => (typeof item === 'object' && item !== null ? (item as JsonRecord).msg : null))
+      .filter((msg): msg is string => typeof msg === 'string' && msg.length > 0);
+    if (messages.length > 0) return messages.join('; ');
+  }
   if (typeof detail === 'object' && detail !== null) {
     const message = (detail as JsonRecord).message;
     if (typeof message === 'string') return message;
@@ -86,10 +99,17 @@ type AuthTokenResponse = {
   refresh_token?: string;
 };
 
-function clearSession(): void {
+/**
+ * Bumped whenever the session is cleared, so a refresh that was already in
+ * flight cannot write tokens back after sign-out.
+ */
+let sessionEpoch = 0;
+
+function clearSession(notify = true): void {
+  sessionEpoch += 1;
   localStorage.removeItem('token');
   localStorage.removeItem('refresh_token');
-  window.dispatchEvent(new CustomEvent('timeora:auth-expired'));
+  if (notify) window.dispatchEvent(new CustomEvent('timeora:auth-expired'));
 }
 
 async function responseData(response: Response): Promise<unknown> {
@@ -139,18 +159,37 @@ function requestSignal(external?: AbortSignal | null): {
   };
 }
 
-/** Single-flight refresh so parallel 401s don't rotate/invalidate one another. */
-let refreshInFlight: Promise<boolean> | null = null;
+type RefreshOutcome = 'refreshed' | 'expired' | 'unavailable';
 
-async function refreshAccessToken(): Promise<boolean> {
+/**
+ * Serialise refreshes across tabs too: two tabs presenting the same rotating
+ * refresh token at once can trip Supabase's reuse detection and end both.
+ */
+async function withRefreshLock<T>(work: () => Promise<T>): Promise<T> {
+  const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
+  if (locks?.request) {
+    return locks.request('timeora-auth-refresh', work) as Promise<T>;
+  }
+  return work();
+}
+
+/** Single-flight refresh so parallel 401s don't rotate/invalidate one another. */
+let refreshInFlight: Promise<RefreshOutcome> | null = null;
+
+async function refreshAccessToken(): Promise<RefreshOutcome> {
   if (refreshInFlight) return refreshInFlight;
 
-  refreshInFlight = (async () => {
+  const tokenAtStart = localStorage.getItem('refresh_token');
+  const epoch = sessionEpoch;
+  refreshInFlight = withRefreshLock(async (): Promise<RefreshOutcome> => {
     const refreshToken = localStorage.getItem('refresh_token');
     if (!refreshToken) {
       if (localStorage.getItem('token')) clearSession();
-      return false;
+      return 'expired';
     }
+    // Another tab rotated the tokens while we waited for the lock.
+    if (tokenAtStart && refreshToken !== tokenAtStart) return 'refreshed';
+
     const timeout = requestSignal();
     try {
       const resp = await fetch(`${API_BASE_URL}/auth/refresh`, {
@@ -159,25 +198,28 @@ async function refreshAccessToken(): Promise<boolean> {
         body: JSON.stringify({ refresh_token: refreshToken }),
         ...(timeout.signal ? { signal: timeout.signal } : {}),
       });
-      if (!resp.ok) {
+      // Only a definitive rejection ends the session. A 5xx, 429 or network
+      // blip must not log out every user whose token expired during it.
+      if (resp.status === 400 || resp.status === 401 || resp.status === 403) {
         clearSession();
-        return false;
+        return 'expired';
       }
+      if (!resp.ok) return 'unavailable';
       const data = await resp.json() as AuthTokenResponse;
-      if (data.access_token) {
-        // Supabase may rotate refresh_token; persist the new pair when present.
-        persistAuthTokens(data, { preserveRefreshToken: true });
-        return true;
+      if (!data.access_token) {
+        clearSession();
+        return 'expired';
       }
-      clearSession();
-      return false;
+      if (epoch !== sessionEpoch) return 'expired'; // signed out meanwhile
+      // Supabase may rotate refresh_token; persist the new pair when present.
+      persistAuthTokens(data, { preserveRefreshToken: true });
+      return 'refreshed';
     } catch {
-      clearSession();
-      return false;
+      return 'unavailable';
     } finally {
       timeout.dispose();
     }
-  })().finally(() => {
+  }).finally(() => {
     refreshInFlight = null;
   });
 
@@ -213,38 +255,30 @@ export async function fetchApi<T = unknown>(
       cache: 'no-store',
     });
   } catch (error: unknown) {
+    // Keep internals (URLs, ports) out of user-facing messages.
+    console.debug(`[${API_CLIENT_BUILD}] request failed`, endpoint, error);
     if (timeout.didTimeout()) {
-      throw new ApiError(
-        408,
-        {
-          detail: `[${API_CLIENT_BUILD}] Timeout after ${DEFAULT_TIMEOUT_MS}ms calling ${url}. Is backend :8000 running?`,
-        },
-        'Request timed out',
-      );
+      throw new ApiError(408, { detail: TIMEOUT_MESSAGE }, TIMEOUT_MESSAGE);
     }
-    throw new ApiError(
-      0,
-      {
-        detail:
-          error instanceof Error
-            ? `[${API_CLIENT_BUILD}] ${error.message} (${url})`
-            : `[${API_CLIENT_BUILD}] Network request failed (${url})`,
-      },
-      'Network request failed',
-    );
+    throw new ApiError(0, { detail: NETWORK_MESSAGE }, NETWORK_MESSAGE);
   } finally {
     timeout.dispose();
   }
 
-  if (response.status === 401 && retry && !endpoint.includes('/auth/')) {
-    const refreshed = await refreshAccessToken();
-    if (refreshed) return fetchApi<T>(endpoint, options, false);
+  const refreshable = !NO_REFRESH_ENDPOINTS.test(endpoint);
+  if (response.status === 401 && retry && refreshable) {
+    const outcome = await refreshAccessToken();
+    if (outcome === 'refreshed') return fetchApi<T>(endpoint, options, false);
+    if (outcome === 'unavailable') {
+      // Tokens are kept: the user is still signed in once the server is back.
+      throw new ApiError(503, { detail: SERVICE_UNAVAILABLE_MESSAGE }, SERVICE_UNAVAILABLE_MESSAGE);
+    }
     // Session already cleared by refreshAccessToken.
     throw new ApiError(401, { detail: SESSION_EXPIRED_MESSAGE }, 'Session expired');
   }
 
   if (!response.ok) {
-    if (response.status === 401 && !endpoint.includes('/auth/')) {
+    if (response.status === 401 && refreshable) {
       if (localStorage.getItem('token') || localStorage.getItem('refresh_token')) {
         clearSession();
       }
@@ -455,24 +489,20 @@ export async function exportIcs(retry = true): Promise<Blob> {
       cache: 'no-store',
     });
   } catch (error: unknown) {
+    console.debug(`[${API_CLIENT_BUILD}] export failed`, error);
     if (timeout.didTimeout()) {
-      throw new ApiError(
-        408,
-        { detail: `[${API_CLIENT_BUILD}] Export timed out (${API_BASE_URL}/export/ics)` },
-        'Export timed out',
-      );
+      throw new ApiError(408, { detail: TIMEOUT_MESSAGE }, TIMEOUT_MESSAGE);
     }
-    throw new ApiError(
-      0,
-      { detail: error instanceof Error ? error.message : 'Calendar export failed' },
-      'Calendar export failed',
-    );
+    throw new ApiError(0, { detail: NETWORK_MESSAGE }, NETWORK_MESSAGE);
   } finally {
     timeout.dispose();
   }
   if (response.status === 401 && retry) {
-    const refreshed = await refreshAccessToken();
-    if (refreshed) return exportIcs(false);
+    const outcome = await refreshAccessToken();
+    if (outcome === 'refreshed') return exportIcs(false);
+    if (outcome === 'unavailable') {
+      throw new ApiError(503, { detail: SERVICE_UNAVAILABLE_MESSAGE }, SERVICE_UNAVAILABLE_MESSAGE);
+    }
   }
   if (!response.ok) {
     const errorData = await responseData(response);
@@ -555,4 +585,32 @@ export async function createWebhook(input: {
 
 export async function deleteWebhook(subscriptionId: string): Promise<void> {
   await fetchApi(`/webhooks/${subscriptionId}`, { method: 'DELETE' });
+}
+
+/**
+ * Sign out everywhere: the API revokes every refresh token of the account,
+ * then local tokens are dropped. Local sign-out happens even if the API call
+ * fails, so a dead network never traps the user in a session.
+ */
+export async function signOut(): Promise<void> {
+  const token = localStorage.getItem('token');
+  try {
+    if (token) {
+      await fetch(`${API_BASE_URL}/auth/logout`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+        cache: 'no-store',
+      });
+    }
+  } catch (error: unknown) {
+    console.debug(`[${API_CLIENT_BUILD}] remote sign-out failed`, error);
+  } finally {
+    clearSession(false);
+  }
+}
+
+/** Permanently delete the account and all of its data on the server. */
+export async function deleteAccount(): Promise<void> {
+  await fetchApi<null>('/auth/me', { method: 'DELETE' });
+  clearSession(false);
 }

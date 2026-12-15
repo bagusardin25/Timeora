@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -27,6 +27,7 @@ import {
   API_BASE_URL,
   API_CLIENT_BUILD,
   isUnauthorizedError,
+  signOut,
 } from "@/lib/api";
 import { getAccountInitials, getTokenDisplayName, getTokenEmail, hasAuthSession } from "@/lib/session";
 import { format } from "date-fns";
@@ -83,12 +84,17 @@ function initialDateRange(): DateRange {
 const INITIAL_DATE_RANGE = initialDateRange();
 
 function toCalendarEvents(events: ApiEvent[]): EventInput[] {
-  return events.map((event) => {
+  return events.flatMap((event) => {
     const startDate = new Date(`${event.date}T${event.start_time}`);
     const endDate = new Date(
       startDate.getTime() + event.duration_minutes * 60_000,
     );
-    return {
+    // One malformed row must not blank the whole calendar (toISOString throws).
+    if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime())) {
+      console.warn("Skipping event with an invalid date/time", event.id);
+      return [];
+    }
+    return [{
       id: event.id,
       title: event.title,
       start: startDate.toISOString(),
@@ -104,7 +110,7 @@ function toCalendarEvents(events: ApiEvent[]): EventInput[] {
         tags: event.tags || [],
         reminder_minutes: event.reminder_minutes ?? null,
       },
-    };
+    }];
   });
 }
 
@@ -177,15 +183,21 @@ export default function DashboardPage() {
     setAccountInitials(getAccountInitials(displayName ?? email));
   }, []);
 
+  // Fast week navigation fires overlapping loads; only the newest may render.
+  const loadSequence = useRef(0);
+
   const loadEvents = useCallback(async (
     from = dateRange.from,
     to = dateRange.to,
   ) => {
+    const sequence = ++loadSequence.current;
     try {
       const data = await fetchEventsExpanded(from, to);
+      if (sequence !== loadSequence.current) return;
       setEvents(toCalendarEvents(data));
       setLoadError(null);
     } catch (err) {
+      if (sequence !== loadSequence.current) return;
       // 401 clears session + AuthSessionWatcher → /login (duck-type: HMR breaks instanceof).
       if (isUnauthorizedError(err)) {
         router.replace("/login");
@@ -239,9 +251,10 @@ export default function DashboardPage() {
     };
   }, [router]);
 
-  const handleLogout = () => {
-    localStorage.removeItem("token");
-    localStorage.removeItem("refresh_token");
+  const handleLogout = async () => {
+    // Revokes every session of the account server-side, then clears this tab
+    // (other tabs follow via the storage event in AuthSessionWatcher).
+    await signOut();
     router.push("/");
   };
 

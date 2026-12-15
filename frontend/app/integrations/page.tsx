@@ -117,7 +117,8 @@ export default function IntegrationsPage() {
       anchor.href = url;
       anchor.download = "timeora.ics";
       anchor.click();
-      URL.revokeObjectURL(url);
+      // Revoking synchronously can cancel the download in Safari.
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (downloadError) {
       setError(messageFrom(downloadError));
     } finally {

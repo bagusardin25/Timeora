@@ -109,11 +109,17 @@ export function createReminderScheduler(options: ReminderSchedulerOptions = {}) 
     };
 
     if (permission() === "granted") {
-      notify(`Upcoming: ${event.title}`, {
-        body: delivery.body,
-        tag: key,
-      });
-      return;
+      try {
+        notify(`Upcoming: ${event.title}`, {
+          body: delivery.body,
+          tag: key,
+        });
+        return;
+      } catch (error: unknown) {
+        // Android Chrome throws "Illegal constructor" for new Notification()
+        // outside a service worker: fall back to the in-app reminder.
+        console.warn("System notification failed; showing in-app reminder", error);
+      }
     }
 
     fallback(delivery);

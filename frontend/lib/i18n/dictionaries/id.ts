@@ -231,8 +231,9 @@ export const id: Dictionary = {
     exportOk: "Data berhasil diekspor!",
     exportFail: "Ekspor gagal. Coba lagi.",
     deleteAccount: "Hapus akun",
-    deleteConfirm: "Yakin ingin menghapus akun? Tindakan ini tidak bisa dibatalkan.",
-    deleteSimulated: "Penghapusan akun disimulasikan. Anda telah keluar.",
+    deleteConfirm: "Hapus akun beserta semua event, integrasi, dan webhook-nya? Tindakan ini tidak bisa dibatalkan.",
+    deleteDone: "Akun dan semua datanya sudah dihapus.",
+    deleteFailed: "Akun gagal dihapus. Silakan coba lagi.",
   },
   insights: {
     title: "Wawasan Mingguan",
