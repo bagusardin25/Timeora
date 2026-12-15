@@ -45,6 +45,7 @@ import { LanguageToggle } from "@/components/language-toggle";
 import { useI18n } from "@/components/i18n-provider";
 import { baseEventId, occurrenceDate } from "@/lib/eventIds";
 import { RecurringScopeDialog, type RecurringScope } from "@/components/calendar/RecurringScopeDialog";
+import { OnboardingDialog } from "@/components/OnboardingDialog";
 import { readStoredPreferences } from "@/lib/preferences";
 import { motion, AnimatePresence } from "framer-motion";
 import type {
@@ -1118,6 +1119,13 @@ export default function DashboardPage() {
         busy={isSaving}
         onChoose={(scope) => { if (pendingScopedSave) void performSave(pendingScopedSave, scope); }}
         onCancel={() => setPendingScopedSave(null)}
+      />
+      <OnboardingDialog
+        onComplete={(prefs) => {
+          setDefaultDuration(prefs.defaultDuration);
+          if (prefs.timezone) setTimezone(prefs.timezone);
+          setInsightsRefreshKey((key) => key + 1);
+        }}
       />
       <Toaster richColors closeButton />
     </div>
