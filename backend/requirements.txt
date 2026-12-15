@@ -1,7 +1,11 @@
-fastapi[standard]>=0.115.0
-asyncpg>=0.29.0
-pydantic-settings>=2.5.0
-PyJWT[crypto]>=2.9.0
-httpx>=0.27.0
-cryptography>=43.0.0
-python-multipart>=0.0.9
+# Pinned for reproducible deploys; Dependabot proposes upgrades and CI runs
+# pip-audit. Versions were audited clean on 2026-12-15.
+fastapi[standard]==0.168.1
+asyncpg==0.32.0
+pydantic-settings==2.16.4
+PyJWT[crypto]==2.15.1
+httpx==0.29.0
+cryptography==51.0.1
+python-multipart==0.0.34
+# IANA zone data for zoneinfo on images without system tzdata (ICS import).
+tzdata==2026.6

@@ -16,6 +16,7 @@ from app.auth import get_current_user
 from app import data_access
 from app.core import assistant_tools, conflicts as conflicts_engine
 from app.core.ai_parse import parse_assistant_command
+from app.rate_limit import enforce_ai_quota
 from app.core.i18n_messages import msg, resolve_locale
 from app.event_ids import base_event_id
 from app.models import AssistantRequest, AssistantResponse
@@ -222,6 +223,7 @@ async def assistant(
         )
 
     # Prefer strengthened AI multi-intent parse; falls back to deterministic nlparser.
+    enforce_ai_quota(user["id"])
     parsed = await parse_assistant_command(body.text, today=datetime.now().date())
     intent = parsed["intent"]
 

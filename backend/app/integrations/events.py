@@ -10,12 +10,13 @@ async def notify_event_change(
     user_id: str,
     event_type: str,
     event: dict,
+    *,
+    send_email: bool = True,
 ) -> None:
-    results = await asyncio.gather(
-        deliver_event_webhooks(user_id, event_type, event),
-        send_event_email(user_id, event_type, event),
-        return_exceptions=True,
-    )
+    tasks = [deliver_event_webhooks(user_id, event_type, event)]
+    if send_email:
+        tasks.append(send_event_email(user_id, event_type, event))
+    results = await asyncio.gather(*tasks, return_exceptions=True)
     for result in results:
         if isinstance(result, Exception):
             print(f"[integrations] event notification failed: {result}")

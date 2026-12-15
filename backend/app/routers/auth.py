@@ -1,8 +1,11 @@
 import httpx
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi.security import HTTPAuthorizationCredentials
 
+from app.auth import get_current_user, security
 from app.config import settings
 from app import data_access, local_auth
+from app.rate_limit import HOUR, MINUTE, client_ip, enforce
 from app.models import (
     AuthResponse,
     LoginRequest,
@@ -14,6 +17,29 @@ from app.models import (
 
 router = APIRouter()
 AUTH_PROVIDER_TIMEOUT = httpx.Timeout(8.0, connect=3.0)
+
+# Brute force / credential stuffing: per-account limits hold even when an
+# attacker rotates IPs; per-IP limits slow down spraying across accounts.
+LOGIN_PER_ACCOUNT = (10, 15 * MINUTE)
+LOGIN_PER_IP = (30, 5 * MINUTE)
+REGISTER_PER_IP = (5, HOUR)
+REFRESH_PER_IP = (120, 5 * MINUTE)
+
+
+def _limit_login(request: Request, email: str) -> None:
+    enforce(f"login:ip:{client_ip(request)}", *LOGIN_PER_IP, "Too many sign-in attempts")
+    enforce(f"login:acct:{email.strip().lower()}", *LOGIN_PER_ACCOUNT, "Too many sign-in attempts")
+
+
+def _raise_if_provider_throttled(resp: httpx.Response) -> None:
+    """Pass GoTrue rate limiting through instead of reporting bad credentials."""
+    if resp.status_code == 429:
+        retry_after = resp.headers.get("retry-after", "60")
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Authentication is temporarily rate limited. Please try again shortly.",
+            headers={"Retry-After": retry_after},
+        )
 
 
 def _supabase_headers() -> dict[str, str]:
@@ -71,7 +97,10 @@ async def _register_local(body: RegisterRequest) -> AuthResponse:
 
 async def _login_local(body: LoginRequest) -> LoginResponse:
     user = await local_auth.get_user_by_email(body.email)
-    if not user or not local_auth.verify_password(body.password, user.get("password_hash")):
+    if not user:
+        local_auth.burn_password_check(body.password)
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
+    if not local_auth.verify_password(body.password, user.get("password_hash")):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
     access, refresh = local_auth.issue_tokens(user["id"], user["email"])
     return LoginResponse(access_token=access, refresh_token=refresh)
@@ -87,7 +116,8 @@ async def _refresh_local(body: RefreshRequest) -> RefreshResponse:
 
 
 @router.post("/register", response_model=AuthResponse, status_code=status.HTTP_201_CREATED)
-async def register(body: RegisterRequest):
+async def register(body: RegisterRequest, request: Request):
+    enforce(f"register:ip:{client_ip(request)}", *REGISTER_PER_IP, "Too many sign-up attempts")
     if local_auth.enabled():
         return await _register_local(body)
     url = f"{settings.SUPABASE_URL}/auth/v1/admin/users"
@@ -98,25 +128,25 @@ async def register(body: RegisterRequest):
     }
 
     resp = await _post_supabase(url, payload)
+    _raise_if_provider_throttled(resp)
 
     if resp.status_code not in (200, 201):
-        detail = "Registration failed"
+        provider_detail = ""
         try:
             err = resp.json()
-            if isinstance(err.get("msg"), str):
-                detail = err["msg"]
-            elif isinstance(err.get("error_description"), str):
-                detail = err["error_description"]
-            elif isinstance(err.get("message"), str):
-                detail = err["message"]
+            for field in ("msg", "error_description", "message"):
+                if isinstance(err.get(field), str):
+                    provider_detail = err[field]
+                    break
         except Exception:
             pass
-        status_code = (
-            status.HTTP_409_CONFLICT
-            if resp.status_code == 422 or "already" in detail.lower()
-            else status.HTTP_400_BAD_REQUEST
-        )
-        raise HTTPException(status_code=status_code, detail=detail)
+        # Never echo provider internals to the client; keep them in the logs.
+        print(f"[auth] register rejected by provider: HTTP {resp.status_code} {provider_detail[:200]}")
+        if resp.status_code == 422 or "already" in provider_detail.lower():
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Email already registered")
+        if "password" in provider_detail.lower():
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Password does not meet requirements")
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Registration failed")
 
     data = resp.json()
     user = data.get("user") or data
@@ -145,13 +175,15 @@ async def register(body: RegisterRequest):
 
 
 @router.post("/login", response_model=LoginResponse)
-async def login(body: LoginRequest):
+async def login(body: LoginRequest, request: Request):
+    _limit_login(request, body.email)
     if local_auth.enabled():
         return await _login_local(body)
     url = f"{settings.SUPABASE_URL}/auth/v1/token?grant_type=password"
     payload = {"email": body.email, "password": body.password}
 
     resp = await _post_supabase(url, payload)
+    _raise_if_provider_throttled(resp)
 
     if resp.status_code != 200:
         raise HTTPException(
@@ -172,12 +204,14 @@ async def login(body: LoginRequest):
 
 
 @router.post("/refresh", response_model=RefreshResponse)
-async def refresh_session(body: RefreshRequest):
+async def refresh_session(body: RefreshRequest, request: Request):
     """Refresh an expired session using a Supabase refresh token."""
+    enforce(f"refresh:ip:{client_ip(request)}", *REFRESH_PER_IP, "Too many session refreshes")
     if local_auth.enabled():
         return await _refresh_local(body)
     url = f"{settings.SUPABASE_URL}/auth/v1/token?grant_type=refresh_token"
     resp = await _post_supabase(url, {"refresh_token": body.refresh_token})
+    _raise_if_provider_throttled(resp)
 
     if resp.status_code != 200:
         raise HTTPException(
@@ -190,3 +224,54 @@ async def refresh_session(body: RefreshRequest):
         access_token=data["access_token"],
         refresh_token=data.get("refresh_token"),
     )
+
+
+async def _supabase_user_call(method: str, url: str, access_token: str | None = None) -> httpx.Response:
+    headers = _supabase_headers()
+    if access_token:
+        headers["Authorization"] = f"Bearer {access_token}"
+    try:
+        async with httpx.AsyncClient(timeout=AUTH_PROVIDER_TIMEOUT, trust_env=False) as client:
+            return await client.request(method, url, headers=headers)
+    except httpx.RequestError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Authentication provider unavailable",
+        ) from exc
+
+
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+async def logout(
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+    user: dict = Depends(get_current_user),
+):
+    """Revoke every refresh token of this user (sign out everywhere)."""
+    if not local_auth.enabled():
+        url = f"{settings.SUPABASE_URL}/auth/v1/logout?scope=global"
+        resp = await _supabase_user_call("POST", url, access_token=credentials.credentials)
+        if resp.status_code not in (200, 204, 401, 404):
+            print(f"[auth] logout failed for {user['id']}: HTTP {resp.status_code}")
+            raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Could not sign out")
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.delete("/me", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_account(user: dict = Depends(get_current_user)):
+    """Permanently delete the account and all of its data (right to erasure).
+
+    Data goes first: if removing the auth user then fails, the account is
+    empty and a retry finishes the job, rather than leaving orphaned data
+    nobody can reach.
+    """
+    enforce(f"delete-account:{user['id']}", 5, HOUR, "Too many account deletion attempts")
+    await data_access.delete_user_data(user["id"])
+    if not local_auth.enabled():
+        url = f"{settings.SUPABASE_URL}/auth/v1/admin/users/{user['id']}"
+        resp = await _supabase_user_call("DELETE", url)
+        if resp.status_code not in (200, 204, 404):
+            print(f"[auth] auth-user deletion failed for {user['id']}: HTTP {resp.status_code}")
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="Your data was deleted, but closing the account failed. Please try again.",
+            )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

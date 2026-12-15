@@ -6,6 +6,7 @@ from fastapi import HTTPException, status
 
 from app.core import conflicts as conflicts_engine
 from app.config import settings
+from app.http_client import supabase_client
 from app.models import (
     AlternativeSlot,
     EventCreate,
@@ -46,8 +47,8 @@ async def _request(method: str, url: str, **kwargs) -> httpx.Response:
 
     for attempt in range(attempts):
         try:
-            async with httpx.AsyncClient(timeout=REST_TIMEOUT, trust_env=False) as client:
-                resp = await getattr(client, method_name)(url, **kwargs)
+            client = supabase_client()
+            resp = await getattr(client, method_name)(url, timeout=REST_TIMEOUT, **kwargs)
         except httpx.TimeoutException as exc:
             if attempt < attempts - 1:
                 await asyncio.sleep(READ_RETRY_BACKOFF_SECONDS * (2**attempt))
@@ -170,6 +171,20 @@ async def upsert_user(user_id: str, email: str) -> None:
     )
     if resp.status_code not in (200, 201):
         print(f"[supabase_store] upsert user failed: {resp.status_code} {resp.text[:200]}")
+
+
+async def delete_user_data(user_id: str, tables: tuple[str, ...]) -> None:
+    for table in (*tables, "users"):
+        column = "id" if table == "users" else "user_id"
+        resp = await _request(
+            "delete",
+            f"{_base()}/{table}",
+            params={column: f"eq.{user_id}"},
+            headers=_HEADERS(),
+        )
+        if resp.status_code not in (200, 204):
+            print(f"[supabase_store] delete {table} failed: HTTP {resp.status_code} {resp.text[:200]}")
+            raise HTTPException(status_code=502, detail="Failed to delete account data")
 
 
 async def _fetch_event_rows(params: list[tuple[str, str]]) -> list[dict]:
@@ -394,10 +409,9 @@ async def create_event(user_id: str, body: EventCreate) -> EventResponse:
     headers = {**_HEADERS(), "Prefer": "return=representation"}
     resp = await _request("post", url, json=payload, headers=headers)
     if resp.status_code not in (200, 201):
-        raise HTTPException(
-            status_code=502,
-            detail=f"Failed to create event: {resp.text[:200]}",
-        )
+        # PostgREST error bodies describe the schema; keep them in server logs only.
+        print(f"[supabase_store] create event failed: HTTP {resp.status_code} {resp.text[:200]}")
+        raise HTTPException(status_code=502, detail="Failed to create event")
     rows = resp.json()
     return _row_to_event(rows[0] if isinstance(rows, list) else rows)
 

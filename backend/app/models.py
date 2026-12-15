@@ -3,7 +3,32 @@ from typing import Literal
 
 from urllib.parse import urlparse
 
+import json
+
 from pydantic import BaseModel, Field, field_validator
+
+MAX_JSON_OBJECT_BYTES = 10_000
+MAX_EXTERNAL_IDS = 10
+
+
+def _bounded_json_object(value: dict | None) -> dict | None:
+    """Reject free-form objects that would bloat storage or prompts."""
+    if value is None:
+        return value
+    if len(json.dumps(value, default=str)) > MAX_JSON_OBJECT_BYTES:
+        raise ValueError(f"object must serialise to at most {MAX_JSON_OBJECT_BYTES} bytes")
+    return value
+
+
+def _bounded_external_ids(value: dict[str, str] | None) -> dict[str, str] | None:
+    if value is None:
+        return value
+    if len(value) > MAX_EXTERNAL_IDS:
+        raise ValueError(f"at most {MAX_EXTERNAL_IDS} external ids")
+    for key, item in value.items():
+        if len(key) > 64 or len(str(item)) > 512:
+            raise ValueError("external id keys are at most 64 and values at most 512 characters")
+    return value
 
 _KNOWN_CATEGORIES = {
     "meeting",
@@ -22,6 +47,8 @@ def _normalize_tags(value: list[str] | None) -> list[str] | None:
     seen: set[str] = set()
     for raw_tag in value:
         tag = raw_tag.strip()
+        if len(tag) > 40:
+            raise ValueError("tags are at most 40 characters")
         key = tag.casefold()
         if not tag or key in seen:
             continue
@@ -88,9 +115,9 @@ class EventCreate(BaseModel):
     date: Date
     start_time: Time
     duration_minutes: int = Field(..., ge=5, le=1440)
-    participants: str = ""
-    recurrence_rule: str | None = None
-    category: str | None = None
+    participants: str = Field("", max_length=1000)
+    recurrence_rule: str | None = Field(None, max_length=64)
+    category: str | None = Field(None, max_length=50)
     description: str = Field("", max_length=5000)
     location_url: str | None = Field(None, max_length=2048)
     priority: Literal["low", "normal", "important"] = "normal"
@@ -98,6 +125,7 @@ class EventCreate(BaseModel):
     reminder_minutes: int | None = Field(None, ge=0, le=10080)
     external_ids: dict[str, str] = Field(default_factory=dict)
 
+    _external_ids = field_validator("external_ids")(_bounded_external_ids)
     _title = field_validator("title")(_normalize_title)
     _location_url = field_validator("location_url")(_validate_location_url)
     _tags = field_validator("tags")(_normalize_tags)
@@ -109,9 +137,9 @@ class EventUpdate(BaseModel):
     date: Date | None = None
     start_time: Time | None = None
     duration_minutes: int | None = Field(None, ge=5, le=1440)
-    participants: str | None = None
-    recurrence_rule: str | None = None
-    category: str | None = None
+    participants: str | None = Field(None, max_length=1000)
+    recurrence_rule: str | None = Field(None, max_length=64)
+    category: str | None = Field(None, max_length=50)
     description: str | None = Field(None, max_length=5000)
     location_url: str | None = Field(None, max_length=2048)
     priority: Literal["low", "normal", "important"] | None = None
@@ -179,13 +207,13 @@ class ConflictCheckResponse(BaseModel):
 
 
 class LoginRequest(BaseModel):
-    email: str
-    password: str
+    email: str = Field(..., min_length=3, max_length=254)
+    password: str = Field(..., min_length=1, max_length=128)
 
 
 class RegisterRequest(BaseModel):
-    email: str
-    password: str = Field(..., min_length=6)
+    email: str = Field(..., min_length=3, max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+    password: str = Field(..., min_length=8, max_length=128)
 
 
 class AuthResponse(BaseModel):
@@ -202,7 +230,7 @@ class LoginResponse(BaseModel):
 
 
 class RefreshRequest(BaseModel):
-    refresh_token: str
+    refresh_token: str = Field(..., min_length=1, max_length=4096)
 
 
 class RefreshResponse(BaseModel):
@@ -229,15 +257,16 @@ class ParseResponseV2(BaseModel):
 class AssistantRequest(BaseModel):
     text: str | None = Field(None, max_length=1000)
     confirm: bool = False
-    event_id: str | None = None
-    action: str | None = None
-    new_date: str | None = None
-    new_time: str | None = None
-    selected_event_id: str | None = None
-    context_event_id: str | None = None
+    event_id: str | None = Field(None, max_length=64)
+    action: str | None = Field(None, max_length=32)
+    new_date: str | None = Field(None, max_length=32)
+    new_time: str | None = Field(None, max_length=16)
+    selected_event_id: str | None = Field(None, max_length=64)
+    context_event_id: str | None = Field(None, max_length=64)
     event_data: dict | None = None
 
     _text = field_validator("text")(_normalize_request_text)
+    _event_data = field_validator("event_data")(_bounded_json_object)
 
 
 class AssistantResponse(BaseModel):
@@ -334,6 +363,8 @@ class IntegrationConnectRequest(BaseModel):
     access_token: str = Field(..., min_length=8, max_length=10000)
     refresh_token: str | None = Field(None, max_length=10000)
     metadata: dict = Field(default_factory=dict)
+
+    _metadata = field_validator("metadata")(_bounded_json_object)
 
 
 class IntegrationResponse(BaseModel):

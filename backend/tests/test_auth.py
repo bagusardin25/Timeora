@@ -33,6 +33,7 @@ class TestJwtVerification(unittest.IsolatedAsyncioTestCase):
     def _settings_patch(self):
         return patch.multiple(
             settings,
+            AUTH_MODE="supabase",
             SUPABASE_URL="https://timeora-test.supabase.co",
             SUPABASE_JWT_SECRET=self.secret,
         )
@@ -117,14 +118,16 @@ class TestJwtVerification(unittest.IsolatedAsyncioTestCase):
     def test_uses_jwks_for_asymmetric_tokens(self, jwks_client):
         signing_key = Mock()
         signing_key.key = "public-key"
-        jwks_client.return_value.get_signing_key_from_jwt.return_value = signing_key
+        signing_key.key_id = "kid-1"
+        jwks_client.return_value.get_signing_keys.return_value = [signing_key]
 
         with (
             patch(
                 "app.auth.jwt.get_unverified_header",
-                return_value={"alg": "ES256"},
+                return_value={"alg": "ES256", "kid": "kid-1"},
             ),
             patch("app.auth.jwt.decode", return_value={"sub": "verified"}) as decode,
+            patch.object(settings, "AUTH_MODE", "supabase"),
             patch.object(
                 settings,
                 "SUPABASE_URL",

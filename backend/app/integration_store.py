@@ -8,6 +8,7 @@ from fastapi import HTTPException
 
 from app import supabase_store
 from app.database import ensure_pool
+from app.http_client import pooled_supabase_client
 from app.models import WebhookSubscriptionResponse
 
 
@@ -74,7 +75,7 @@ async def list_webhooks(
     }
     if active_only:
         params["active"] = "eq.true"
-    async with httpx.AsyncClient(timeout=15) as client:
+    async with pooled_supabase_client() as client:
         response = await client.get(
             _rest_url("webhook_subscriptions"),
             params=params,
@@ -115,7 +116,7 @@ async def create_webhook(
         "event_types": event_types,
         "description": description,
     }
-    async with httpx.AsyncClient(timeout=15) as client:
+    async with pooled_supabase_client() as client:
         response = await client.post(
             _rest_url("webhook_subscriptions"),
             json=payload,
@@ -143,7 +144,7 @@ async def delete_webhook(subscription_id: str, user_id: str) -> None:
         return
 
     params = {"id": f"eq.{subscription_id}", "user_id": f"eq.{user_id}"}
-    async with httpx.AsyncClient(timeout=15) as client:
+    async with pooled_supabase_client() as client:
         response = await client.delete(
             _rest_url("webhook_subscriptions"),
             params=params,
@@ -179,7 +180,7 @@ async def list_connections(user_id: str) -> list[dict]:
         "user_id": f"eq.{user_id}",
         "select": "provider,metadata,enabled,updated_at",
     }
-    async with httpx.AsyncClient(timeout=15) as client:
+    async with pooled_supabase_client() as client:
         response = await client.get(
             _rest_url("integrations"), params=params, headers=_rest_headers()
         )
@@ -234,7 +235,7 @@ async def upsert_connection(
         "metadata": metadata,
         "enabled": True,
     }
-    async with httpx.AsyncClient(timeout=15) as client:
+    async with pooled_supabase_client() as client:
         response = await client.post(
             _rest_url("integrations"),
             params={"on_conflict": "user_id,provider"},
@@ -260,7 +261,7 @@ async def delete_connection(user_id: str, provider: str) -> None:
         return
 
     params = {"user_id": f"eq.{user_id}", "provider": f"eq.{provider}"}
-    async with httpx.AsyncClient(timeout=15) as client:
+    async with pooled_supabase_client() as client:
         response = await client.delete(
             _rest_url("integrations"),
             params=params,
@@ -307,7 +308,7 @@ async def log_sync(
             "message": message,
             "external_id": external_id,
         }
-        async with httpx.AsyncClient(timeout=15) as client:
+        async with pooled_supabase_client() as client:
             await client.post(
                 _rest_url("sync_logs"), json=payload, headers=_rest_headers()
             )

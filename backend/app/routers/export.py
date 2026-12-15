@@ -14,6 +14,7 @@ from app.core.ics_import import parse_ics
 from app.config import settings
 from app.integrations.events import notify_event_change
 from app.models import IcsImportResult
+from app.rate_limit import HOUR, enforce
 
 router = APIRouter()
 MAX_ICS_BYTES = 1024 * 1024
@@ -48,6 +49,7 @@ async def import_ics(
     file: UploadFile = File(...),
     user: dict = Depends(get_current_user),
 ):
+    enforce(f"ics-import:{user['id']}", 10, HOUR, "Too many calendar imports")
     if not file.filename or not file.filename.lower().endswith(".ics"):
         raise HTTPException(status_code=422, detail="Upload must be an .ics file")
     raw = await file.read(MAX_ICS_BYTES + 1)
@@ -65,6 +67,11 @@ async def import_ics(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if len(parsed_events) > settings.MAX_ICS_EVENTS:
+        raise HTTPException(
+            status_code=422,
+            detail=f"ICS file has {len(parsed_events)} events; the limit is {settings.MAX_ICS_EVENTS} per import",
+        )
 
     imported = []
     skipped = 0
@@ -85,12 +92,19 @@ async def import_ics(
                 continue
             errors.append(f"{parsed_event.title}: {exc.detail}")
             continue
+        except (ValueError, OverflowError) as exc:
+            # One bad VEVENT (e.g. a date near 9999-12-31) must not abort the import.
+            skipped += 1
+            errors.append(f"{parsed_event.title}: invalid date or time ({type(exc).__name__})")
+            continue
         imported.append(event)
+        # Webhooks only: an imported calendar must never fan out participant emails.
         background_tasks.add_task(
             notify_event_change,
             user["id"],
             "event.created",
             event.model_dump(mode="json"),
+            send_email=False,
         )
 
     return IcsImportResult(

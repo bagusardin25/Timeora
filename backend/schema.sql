@@ -90,6 +90,11 @@ CREATE INDEX IF NOT EXISTS idx_webhooks_user_active
 CREATE INDEX IF NOT EXISTS idx_sync_logs_user_created
     ON sync_logs (user_id, created_at DESC);
 
+-- Row Level Security on every table. The API talks to Postgres with the
+-- service role (or as the table owner), which bypasses RLS; with RLS on and no
+-- policies, the public anon/publishable key can read or write nothing.
+ALTER TABLE users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE events ENABLE ROW LEVEL SECURITY;
 ALTER TABLE integrations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE webhook_subscriptions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE sync_logs ENABLE ROW LEVEL SECURITY;

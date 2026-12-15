@@ -8,6 +8,7 @@ from app.auth import get_current_user
 from app import data_access
 from app.core.recurrence import expand_recurrence
 from app.integrations.events import notify_event_change
+from app.config import settings
 from app.models import (
     ConflictCheckRequest,
     ConflictCheckResponse,
@@ -15,21 +16,36 @@ from app.models import (
     EventResponse,
     EventUpdate,
 )
+from app.rate_limit import MINUTE, enforce
 
 router = APIRouter()
 MAX_EVENT_LOOKBACK_DAYS = 1
+# Keeps date arithmetic (lookback, +1 day boundaries) far from date.min/max.
+MIN_QUERY_DATE = DateType(1900, 1, 1)
+MAX_QUERY_DATE = DateType(2200, 12, 31)
+EVENT_WRITES_PER_MINUTE = 120
 
 
 def _parse_query_date(value: str | None, field_name: str) -> DateType | None:
     if value is None:
         return None
     try:
-        return DateType.fromisoformat(value)
+        parsed = DateType.fromisoformat(value)
     except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"{field_name} must be a valid YYYY-MM-DD date",
         ) from exc
+    if not MIN_QUERY_DATE <= parsed <= MAX_QUERY_DATE:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"{field_name} must be between {MIN_QUERY_DATE} and {MAX_QUERY_DATE}",
+        )
+    return parsed
+
+
+def _limit_writes(user_id: str) -> None:
+    enforce(f"events:write:{user_id}", EVENT_WRITES_PER_MINUTE, MINUTE, "Too many calendar changes")
 
 
 def _event_overlaps_range(
@@ -112,6 +128,13 @@ async def list_events(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="from must be on or before to",
         )
+    # Expansion materialises one object per occurrence: an unbounded range
+    # turned a single daily event into millions of instances (CPU + memory DoS).
+    if expand and fd and td and (td - fd).days > settings.MAX_EXPAND_RANGE_DAYS:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"expand=true supports at most {settings.MAX_EXPAND_RANGE_DAYS} days per request",
+        )
 
     # Prefer a date-bounded DB query so dashboard loads do not pull full history.
     # Look back one day so overnight events that end after midnight are included.
@@ -147,6 +170,7 @@ async def create_event(
     background_tasks: BackgroundTasks,
     user: dict = Depends(get_current_user),
 ):
+    _limit_writes(user["id"])
     event = await data_access.create_event(user["id"], body)
     background_tasks.add_task(
         notify_event_change,
@@ -169,6 +193,7 @@ async def update_event(
     background_tasks: BackgroundTasks,
     user: dict = Depends(get_current_user),
 ):
+    _limit_writes(user["id"])
     event = await data_access.update_event(event_id, user["id"], body)
     background_tasks.add_task(
         notify_event_change,
@@ -187,6 +212,7 @@ async def delete_event(
 ):
     """Soft-delete an event (sets deleted_at)."""
     event = await data_access.get_event(event_id, user["id"])
+    _limit_writes(user["id"])
     await data_access.delete_event(event_id, user["id"])
     background_tasks.add_task(
         notify_event_change,
@@ -203,6 +229,7 @@ async def restore_event(
     user: dict = Depends(get_current_user),
 ):
     """Restore a soft-deleted event."""
+    _limit_writes(user["id"])
     event = await data_access.restore_event(event_id, user["id"])
     background_tasks.add_task(
         notify_event_change,
