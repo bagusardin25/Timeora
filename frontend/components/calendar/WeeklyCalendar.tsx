@@ -2,6 +2,7 @@
 
 import React, { useRef } from "react";
 import FullCalendar from "@fullcalendar/react";
+import idLocale from "@fullcalendar/core/locales/id";
 import timeGridPlugin from "@fullcalendar/timegrid";
 import dayGridPlugin from "@fullcalendar/daygrid";
 import interactionPlugin, {
@@ -49,6 +50,24 @@ const DEFAULT_CATEGORY_PRESETS: Record<string, string[]> = {
   "Focus": ["focus"],
   "Life": ["personal", "health", "social"],
 };
+
+/** Built-in presets keep stable storage keys but show translated labels. */
+const DEFAULT_PRESET_LABEL_KEYS: Record<string, string> = {
+  All: "calendar.presetAll",
+  Work: "calendar.presetWork",
+  Focus: "calendar.presetFocus",
+  Life: "calendar.presetLife",
+};
+
+function eventStartMs(event: EventInput): number | null {
+  const start = event.start;
+  if (start instanceof Date) return start.getTime();
+  if (typeof start === "string" || typeof start === "number") {
+    const ms = new Date(start).getTime();
+    return Number.isNaN(ms) ? null : ms;
+  }
+  return null;
+}
 
 function normalizeCalendarCategory(category: unknown): string {
   if (typeof category !== "string") return UNCATEGORIZED_CATEGORY_KEY;
@@ -132,8 +151,10 @@ export function WeeklyCalendar({
   onEventDelete,
   onEventAskAI,
 }: WeeklyCalendarProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const calendarRef = useRef<FullCalendar>(null);
+  // The range FullCalendar is showing; category counts describe only this.
+  const [visibleRange, setVisibleRange] = React.useState<{ start: number; end: number } | null>(null);
   const categoryDragEventIdRef = useRef<string | null>(null);
 
   // Render custom event content — defined inside the component so it can
@@ -343,16 +364,22 @@ export function WeeklyCalendar({
     });
   }, [events, selectedCategories]);
 
-  // Compute counts per category from all events
+  // Count per category within the visible range only: the loaded set spans
+  // weeks either side (plus expanded recurrences), so counting all of it
+  // showed e.g. "Meetings 56" on a week with six meetings.
   const categoryCounts = React.useMemo(() => {
     const counts: Record<string, number> = {};
     events.forEach(event => {
+      if (visibleRange) {
+        const start = eventStartMs(event);
+        if (start === null || start < visibleRange.start || start >= visibleRange.end) return;
+      }
       const ext = (event.extendedProps || {}) as Record<string, unknown>;
       const category = normalizeCalendarCategory(ext.category);
       counts[category] = (counts[category] || 0) + 1;
     });
     return counts;
-  }, [events]);
+  }, [events, visibleRange]);
 
   // Programmatic calendar controls
   const handlePrev = () => calendarRef.current?.getApi().prev();
@@ -513,7 +540,7 @@ export function WeeklyCalendar({
               onClick={() => applyPreset(presets[name])}
               className="px-2.5 py-1 text-[11px] rounded-lg border bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-700 hover:bg-violet-50 dark:hover:bg-violet-950/30 transition-colors"
             >
-              {name}
+              {DEFAULT_PRESET_LABEL_KEYS[name] ? t(DEFAULT_PRESET_LABEL_KEYS[name]) : name}
             </button>
           ))}
           {/* Inline rather than window.prompt(): the native dialog blocks the
@@ -662,6 +689,11 @@ export function WeeklyCalendar({
           eventContent={renderEventContent}
           datesSet={(arg) => {
             setCalendarTitle(arg.view.title);
+            const start = arg.start.getTime();
+            const end = arg.end.getTime();
+            // Keep the same object when nothing changed, or datesSet → render →
+            // datesSet would loop forever.
+            setVisibleRange((prev) => (prev && prev.start === start && prev.end === end ? prev : { start, end }));
             if (onDatesChange) {
               const from = formatCalendarDate(arg.start);
               const to = formatCalendarDate(arg.end);
@@ -710,11 +742,12 @@ export function WeeklyCalendar({
               ? { month: 'short', day: 'numeric' } 
               : { month: 'long', year: 'numeric', day: 'numeric' }
           }
-          slotLabelFormat={{
-            hour: 'numeric',
-            minute: '2-digit',
-            meridiem: 'short',
-          }}
+          locale={locale === "id" ? idLocale : "en"}
+          slotLabelFormat={
+            locale === "id"
+              ? { hour: '2-digit', minute: '2-digit', hour12: false }
+              : { hour: 'numeric', minute: '2-digit', meridiem: 'short' }
+          }
           dayCellDidMount={(arg) => {
             // Task #9: Count events on this day for busy-day CSS indicators
             const calApi = calendarRef.current?.getApi();

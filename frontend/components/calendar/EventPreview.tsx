@@ -2,6 +2,7 @@
 
 import { Bell, ExternalLink, Mail, MapPin, Tag } from "lucide-react";
 
+import { useI18n } from "@/components/i18n-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { gmailSearchUrl } from "@/lib/reminders";
@@ -31,7 +32,18 @@ export function safeMeetingUrl(value?: string | null): string | null {
   }
 }
 
+function formatPreviewDate(isoDate: string, locale: string): string {
+  const parsed = new Date(`${isoDate}T00:00:00`);
+  if (Number.isNaN(parsed.getTime())) return isoDate;
+  return parsed.toLocaleDateString(locale === "id" ? "id-ID" : "en-US", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+  });
+}
+
 export function EventPreview({ event }: { event: EventData }) {
+  const { t, locale } = useI18n();
   const meetingUrl = safeMeetingUrl(event.location_url);
   return (
     <div className="flex min-w-0 flex-col gap-3">
@@ -39,10 +51,11 @@ export function EventPreview({ event }: { event: EventData }) {
         <div className="min-w-0">
           <p className="truncate font-semibold text-foreground">{event.title}</p>
           <p className="text-xs text-muted-foreground">
-            {event.date} · {event.start_time.slice(0, 5)} · {event.duration_minutes} min
+            {formatPreviewDate(event.date, locale)} · {String(event.start_time ?? "").slice(0, 5)} ·{" "}
+            {t("calendar.previewMinutes", { n: event.duration_minutes })}
           </p>
         </div>
-        {event.priority === "important" ? <Badge variant="destructive">Important</Badge> : null}
+        {event.priority === "important" ? <Badge variant="destructive">{t("calendar.previewImportant")}</Badge> : null}
       </div>
 
       {event.description ? <p className="text-sm leading-6 text-muted-foreground">{event.description}</p> : null}
@@ -57,11 +70,11 @@ export function EventPreview({ event }: { event: EventData }) {
       <div className="flex flex-wrap gap-2">
         {meetingUrl ? (
           <Button variant="outline" size="sm" render={<a href={meetingUrl} target="_blank" rel="noreferrer" />}>
-            <MapPin data-icon="inline-start" /> Join meeting <ExternalLink data-icon="inline-end" />
+            <MapPin data-icon="inline-start" /> {t("calendar.previewJoin")} <ExternalLink data-icon="inline-end" />
           </Button>
         ) : null}
         <Button variant="outline" size="sm" render={<a href={gmailSearchUrl(event)} target="_blank" rel="noreferrer" />}>
-          <Mail data-icon="inline-start" /> Find in Gmail
+          <Mail data-icon="inline-start" /> {t("calendar.previewGmail")}
         </Button>
       </div>
 
