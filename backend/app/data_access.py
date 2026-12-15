@@ -1,5 +1,5 @@
 import json
-from datetime import date, time, timedelta
+from datetime import date, datetime, time, timedelta
 
 from fastapi import HTTPException
 
@@ -43,8 +43,15 @@ async def upsert_user(user_id: str, email: str) -> None:
         return
 
 
-_USER_DATA_TABLES = ("sync_logs", "webhook_subscriptions", "integrations", "events", "user_preferences")
-_PREFERENCE_FIELDS = ("timezone", "locale", "default_duration", "work_start", "work_end")
+_USER_DATA_TABLES = (
+    "sync_logs",
+    "webhook_subscriptions",
+    "integrations",
+    "reminder_deliveries",
+    "events",
+    "user_preferences",
+)
+_PREFERENCE_FIELDS = ("timezone", "locale", "default_duration", "work_start", "work_end", "email_reminders")
 
 
 def _preferences_row(row) -> dict:
@@ -66,7 +73,8 @@ async def get_preferences(user_id: str) -> dict:
     if pool is None:
         raise HTTPException(status_code=503, detail="Database not connected")
     row = await pool.fetchrow(
-        "SELECT timezone, locale, default_duration, work_start, work_end FROM user_preferences WHERE user_id = $1",
+        "SELECT timezone, locale, default_duration, work_start, work_end, email_reminders"
+        " FROM user_preferences WHERE user_id = $1",
         user_id,
     )
     return _preferences_row(row) if row else {}
@@ -89,14 +97,16 @@ async def save_preferences(user_id: str, email: str, prefs: dict) -> dict:
 
     await pool.execute(
         """
-        INSERT INTO user_preferences (user_id, timezone, locale, default_duration, work_start, work_end, updated_at)
-        VALUES ($1, $2, $3, $4, $5, $6, NOW())
+        INSERT INTO user_preferences
+            (user_id, timezone, locale, default_duration, work_start, work_end, email_reminders, updated_at)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())
         ON CONFLICT (user_id) DO UPDATE SET
             timezone = EXCLUDED.timezone,
             locale = EXCLUDED.locale,
             default_duration = EXCLUDED.default_duration,
             work_start = EXCLUDED.work_start,
             work_end = EXCLUDED.work_end,
+            email_reminders = EXCLUDED.email_reminders,
             updated_at = NOW()
         """,
         user_id,
@@ -105,8 +115,97 @@ async def save_preferences(user_id: str, email: str, prefs: dict) -> dict:
         merged.get("default_duration"),
         _t(merged.get("work_start")),
         _t(merged.get("work_end")),
+        merged.get("email_reminders"),
     )
     return merged
+
+
+# --- Email reminders -------------------------------------------------------
+
+
+async def reminder_candidates(start_date: date, end_date: date, limit: int) -> list[dict]:
+    """Live events with a reminder that may fire between the two dates.
+
+    Each row is the event plus ``owner_email``, ``owner_timezone`` and
+    ``owner_locale``; accounts that turned email reminders off are left out.
+    Recurring series are included when they can still occur in the window.
+    """
+    if _use_supabase_rest():
+        return await supabase_store.reminder_candidates(start_date, end_date, limit)
+    pool = await ensure_pool()
+    if pool is None:
+        raise HTTPException(status_code=503, detail="Database not connected")
+    rows = await pool.fetch(
+        """
+        SELECT e.*, u.email AS owner_email, p.timezone AS owner_timezone, p.locale AS owner_locale
+        FROM events e
+        JOIN users u ON u.id = e.user_id
+        LEFT JOIN user_preferences p ON p.user_id = e.user_id
+        WHERE e.reminder_minutes IS NOT NULL
+          AND e.deleted_at IS NULL
+          AND COALESCE(p.email_reminders, TRUE)
+          AND (
+            (e.date >= $1 AND e.date <= $2)
+            OR (
+              e.recurrence_rule IS NOT NULL AND e.date <= $2
+              AND (e.recurrence_until IS NULL OR e.recurrence_until >= $1)
+            )
+          )
+        ORDER BY e.date, e.start_time
+        LIMIT $3
+        """,
+        start_date,
+        end_date,
+        limit,
+    )
+    result = []
+    for row in rows:
+        event = _row_to_event(row).model_dump(mode="json")
+        event.update(
+            owner_email=row["owner_email"],
+            owner_timezone=row["owner_timezone"],
+            owner_locale=row["owner_locale"],
+        )
+        result.append(event)
+    return result
+
+
+async def claim_reminder(event_id: str, user_id: str, occurrence_date: date, fire_at: datetime) -> bool:
+    """Record that this reminder is being sent; False if someone already did."""
+    if _use_supabase_rest():
+        return await supabase_store.claim_reminder(event_id, user_id, occurrence_date, fire_at)
+    pool = await ensure_pool()
+    if pool is None:
+        raise HTTPException(status_code=503, detail="Database not connected")
+    claimed = await pool.fetchval(
+        """
+        INSERT INTO reminder_deliveries (event_id, occurrence_date, fire_at, user_id)
+        VALUES ($1, $2, $3, $4)
+        ON CONFLICT DO NOTHING
+        RETURNING event_id
+        """,
+        event_id,
+        occurrence_date,
+        fire_at,
+        user_id,
+    )
+    return claimed is not None
+
+
+async def release_reminder(event_id: str, occurrence_date: date, fire_at: datetime) -> None:
+    """Drop a claim whose email failed so the next run can retry it."""
+    if _use_supabase_rest():
+        await supabase_store.release_reminder(event_id, occurrence_date, fire_at)
+        return
+    pool = await ensure_pool()
+    if pool is None:
+        return
+    await pool.execute(
+        "DELETE FROM reminder_deliveries WHERE event_id = $1 AND occurrence_date = $2 AND fire_at = $3",
+        event_id,
+        occurrence_date,
+        fire_at,
+    )
 
 
 async def delete_user_data(user_id: str) -> None:

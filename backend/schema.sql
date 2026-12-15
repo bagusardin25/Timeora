@@ -124,6 +124,21 @@ CREATE TABLE IF NOT EXISTS user_preferences (
     default_duration  INTEGER,
     work_start        TIME,
     work_end          TIME,
+    email_reminders   BOOLEAN DEFAULT NULL,
     updated_at        TIMESTAMPTZ DEFAULT NOW()
 );
 ALTER TABLE user_preferences ENABLE ROW LEVEL SECURITY;
+
+-- Email reminders sent (primary key = de-duplication across replicas).
+CREATE TABLE IF NOT EXISTS reminder_deliveries (
+    event_id         UUID NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+    occurrence_date  DATE NOT NULL,
+    fire_at          TIMESTAMPTZ NOT NULL,
+    user_id          UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at       TIMESTAMPTZ DEFAULT NOW(),
+    PRIMARY KEY (event_id, occurrence_date, fire_at)
+);
+
+CREATE INDEX IF NOT EXISTS idx_events_reminder_scan
+    ON events (date)
+    WHERE reminder_minutes IS NOT NULL AND deleted_at IS NULL;

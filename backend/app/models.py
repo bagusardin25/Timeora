@@ -422,6 +422,8 @@ class UserPreferences(BaseModel):
     default_duration: int | None = Field(None, ge=5, le=480)
     work_start: str | None = Field(None, pattern=_HHMM_RE)
     work_end: str | None = Field(None, pattern=_HHMM_RE)
+    # Email reminders for events that have a reminder set (None = on).
+    email_reminders: bool | None = None
 
     @field_validator("timezone")
     @classmethod

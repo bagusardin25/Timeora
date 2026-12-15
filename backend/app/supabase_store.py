@@ -182,7 +182,7 @@ async def get_preferences(user_id: str) -> dict:
     resp = await _request(
         "get",
         f"{_base()}/user_preferences",
-        params={"user_id": f"eq.{user_id}", "select": "timezone,locale,default_duration,work_start,work_end"},
+        params={"user_id": f"eq.{user_id}", "select": "timezone,locale,default_duration,work_start,work_end,email_reminders"},
         headers=_HEADERS(),
     )
     if resp.status_code != 200:
@@ -205,6 +205,89 @@ async def save_preferences(user_id: str, prefs: dict) -> None:
     if resp.status_code not in (200, 201, 204):
         print(f"[supabase_store] save preferences failed: HTTP {resp.status_code} {resp.text[:200]}")
         raise HTTPException(status_code=502, detail="Failed to save preferences")
+
+
+async def reminder_candidates(start_date: date, end_date: date, limit: int) -> list[dict]:
+    lo, hi = start_date.isoformat(), end_date.isoformat()
+    params = [
+        ("select", "*"),
+        ("reminder_minutes", "not.is.null"),
+        ("deleted_at", "is.null"),
+        (
+            "or",
+            f"(and(date.gte.{lo},date.lte.{hi}),"
+            f"and(recurrence_rule.not.is.null,date.lte.{hi},"
+            f"or(recurrence_until.is.null,recurrence_until.gte.{lo})))",
+        ),
+        ("order", "date.asc,start_time.asc"),
+        ("limit", str(limit)),
+    ]
+    resp = await _request("get", f"{_base()}/events", params=params, headers=_HEADERS())
+    if resp.status_code != 200:
+        raise HTTPException(status_code=502, detail="Failed to fetch reminder events")
+    rows = resp.json()
+    if not rows:
+        return []
+    owner_ids = sorted({str(row["user_id"]) for row in rows})
+    id_filter = f"in.({','.join(owner_ids)})"
+    users = await _request(
+        "get", f"{_base()}/users", params={"id": id_filter, "select": "id,email"}, headers=_HEADERS()
+    )
+    prefs = await _request(
+        "get",
+        f"{_base()}/user_preferences",
+        params={"user_id": id_filter, "select": "user_id,timezone,locale,email_reminders"},
+        headers=_HEADERS(),
+    )
+    if users.status_code != 200 or prefs.status_code != 200:
+        raise HTTPException(status_code=502, detail="Failed to fetch reminder owners")
+    emails = {str(u["id"]): u.get("email") for u in users.json()}
+    settings_by_user = {str(p["user_id"]): p for p in prefs.json()}
+    result = []
+    for row in rows:
+        owner = str(row["user_id"])
+        owner_prefs = settings_by_user.get(owner, {})
+        if owner_prefs.get("email_reminders") is False or not emails.get(owner):
+            continue
+        event = _row_to_event(row).model_dump(mode="json")
+        event.update(
+            owner_email=emails[owner],
+            owner_timezone=owner_prefs.get("timezone"),
+            owner_locale=owner_prefs.get("locale"),
+        )
+        result.append(event)
+    return result
+
+
+async def claim_reminder(event_id: str, user_id: str, occurrence_date: date, fire_at: datetime) -> bool:
+    headers = {**_HEADERS(), "Prefer": "resolution=ignore-duplicates,return=representation"}
+    resp = await _request(
+        "post",
+        f"{_base()}/reminder_deliveries",
+        json={
+            "event_id": event_id,
+            "user_id": user_id,
+            "occurrence_date": occurrence_date.isoformat(),
+            "fire_at": fire_at.isoformat(),
+        },
+        headers=headers,
+    )
+    if resp.status_code not in (200, 201):
+        raise HTTPException(status_code=502, detail="Failed to record reminder")
+    return bool(resp.json())
+
+
+async def release_reminder(event_id: str, occurrence_date: date, fire_at: datetime) -> None:
+    await _request(
+        "delete",
+        f"{_base()}/reminder_deliveries",
+        params={
+            "event_id": f"eq.{event_id}",
+            "occurrence_date": f"eq.{occurrence_date.isoformat()}",
+            "fire_at": f"eq.{fire_at.isoformat()}",
+        },
+        headers=_HEADERS(),
+    )
 
 
 async def delete_user_data(user_id: str, tables: tuple[str, ...]) -> None:

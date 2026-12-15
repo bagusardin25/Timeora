@@ -16,6 +16,7 @@ from app.routers import (
     export,
     health,
     integrations,
+    internal,
     me,
     parse,
 )
@@ -31,9 +32,32 @@ async def lifespan(_app):
     from app.auth import warm_jwks_cache
 
     await asyncio.to_thread(warm_jwks_cache)
+    reminder_loop = _start_reminder_loop()
     yield
+    if reminder_loop is not None:
+        reminder_loop.cancel()
     await close_http_clients()
     await close_pool()
+
+
+def _start_reminder_loop() -> "asyncio.Task | None":
+    """Optional in-process reminder ticker (safe on many replicas: claims dedupe)."""
+    interval = settings.REMINDERS_LOOP_SECONDS
+    if not settings.REMINDERS_ENABLED or interval <= 0:
+        return None
+    from app.core.reminders import run_due_reminders
+
+    async def _loop() -> None:
+        while True:
+            try:
+                counts = await run_due_reminders()
+                if counts["due"]:
+                    print(f"[reminders] {counts}")
+            except Exception as exc:  # noqa: BLE001 - keep ticking
+                print(f"[reminders] run failed: {type(exc).__name__}")
+            await asyncio.sleep(interval)
+
+    return asyncio.create_task(_loop())
 
 
 _docs_enabled = not settings.is_production
@@ -68,6 +92,7 @@ app.include_router(analytics.router, prefix="/api", tags=["analytics"])
 app.include_router(export.router, prefix="/api", tags=["export"])
 app.include_router(integrations.router, prefix="/api", tags=["integrations"])
 app.include_router(me.router, prefix="/api", tags=["me"])
+app.include_router(internal.router)
 
 
 @app.get("/")

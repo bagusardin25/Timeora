@@ -44,6 +44,14 @@ class Settings(BaseSettings):
     # configured in Supabase Auth). Off: accounts are created confirmed.
     AUTH_REQUIRE_EMAIL_CONFIRMATION: bool = False
 
+    # Server-side email reminders for events with a reminder set (uses the
+    # Resend settings above). Runs from POST /api/internal/reminders/run
+    # (X-Cron-Secret header) and/or an in-process loop every N seconds.
+    REMINDERS_ENABLED: bool = False
+    REMINDERS_LOOP_SECONDS: int = 0
+    REMINDERS_CRON_SECRET: str = ""
+    REMINDERS_BATCH_LIMIT: int = 5000
+
     # Abuse limits (in-process; see app/rate_limit.py).
     RATE_LIMIT_ENABLED: bool = True
     MAX_REQUEST_BYTES: int = 1024 * 1024
@@ -94,4 +102,8 @@ def validate_settings() -> list[str]:
             warnings.append("CORS_ORIGINS contains a non-HTTPS origin")
     elif mode == "supabase" and not settings.SUPABASE_URL:
         warnings.append("AUTH_MODE=supabase but SUPABASE_URL is empty: set AUTH_MODE=local for local dev")
+    if settings.REMINDERS_ENABLED and not (
+        settings.INTEGRATION_RESEND_API_KEY and settings.INTEGRATION_RESEND_FROM_EMAIL
+    ):
+        warnings.append("REMINDERS_ENABLED but Resend is not configured: no reminder emails will be sent")
     return warnings
