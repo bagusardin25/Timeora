@@ -143,6 +143,7 @@ export const id: Dictionary = {
     viewCalendar: "Lihat di kalender",
     contextEvent: "Konteks event",
     clearContext: "Hapus konteks event",
+    newChat: "Chat baru",
     selected: "Dipilih",
     freeSlots: "Slot kosong",
     freeSlotsHint: "Ketuk slot untuk menjadwalkan {title}.",

@@ -1,3 +1,4 @@
+import { clearAllChatHistory } from './chatHistory';
 import { persistAuthTokens } from './session';
 import { acceptLanguage } from './i18n/types';
 import { getStoredLocale } from './i18n/storage';
@@ -134,6 +135,8 @@ function clearSession(notify = true): void {
   sessionEpoch += 1;
   localStorage.removeItem('token');
   localStorage.removeItem('refresh_token');
+  // Chat history can quote calendar details: it must not outlive the session.
+  clearAllChatHistory();
   if (notify) window.dispatchEvent(new CustomEvent('timeora:auth-expired'));
 }
 

@@ -141,6 +141,7 @@ export const en = {
     viewCalendar: "View in calendar",
     contextEvent: "Event context",
     clearContext: "Clear event context",
+    newChat: "New chat",
     selected: "Selected",
     freeSlots: "Free slots",
     freeSlotsHint: "Tap a slot to schedule {title}.",
