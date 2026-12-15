@@ -27,7 +27,7 @@ const TIMEOUT_MESSAGE = 'The request timed out. Please try again.';
 const NETWORK_MESSAGE = 'Network error. Check your connection and try again.';
 
 /** Auth calls that must never trigger a token refresh (avoids refresh loops). */
-const NO_REFRESH_ENDPOINTS = /^\/auth\/(login|register|refresh)\b/;
+const NO_REFRESH_ENDPOINTS = /^\/auth\/(login|register|refresh|forgot-password|reset-password)\b/;
 
 /** Duck-type 401 checks (HMR can break `instanceof ApiError`). */
 export function isUnauthorizedError(error: unknown): boolean {
@@ -479,6 +479,7 @@ export type ApiEvent = {
   duration_minutes: number;
   participants?: string;
   recurrence_rule?: string | null;
+  recurrence_until?: string | null;
   category?: string | null;
   description: string;
   location_url?: string | null;
@@ -635,6 +636,37 @@ export async function signOut(): Promise<void> {
   } finally {
     clearSession(false);
   }
+}
+
+/** Account-level preferences as the API stores them (all optional). */
+export type RemotePreferences = {
+  timezone?: string | null;
+  locale?: 'en' | 'id' | null;
+  default_duration?: number | null;
+  work_start?: string | null;
+  work_end?: string | null;
+  email_reminders?: boolean | null;
+};
+
+export async function fetchRemotePreferences(): Promise<RemotePreferences> {
+  return fetchApi<RemotePreferences>('/me/preferences');
+}
+
+export async function saveRemotePreferences(prefs: RemotePreferences): Promise<RemotePreferences> {
+  return fetchApi<RemotePreferences>('/me/preferences', { method: 'PUT', body: JSON.stringify(prefs) });
+}
+
+/** Ask for a reset email. The answer never reveals whether the account exists. */
+export async function requestPasswordReset(email: string): Promise<void> {
+  await fetchApi<unknown>('/auth/forgot-password', { method: 'POST', body: JSON.stringify({ email }) });
+}
+
+/** Set a new password with the token from the reset link. */
+export async function resetPassword(token: string, newPassword: string): Promise<void> {
+  await fetchApi<null>('/auth/reset-password', {
+    method: 'POST',
+    body: JSON.stringify({ token, new_password: newPassword }),
+  });
 }
 
 /** Change the password; the server re-checks the current one first. */

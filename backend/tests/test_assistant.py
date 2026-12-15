@@ -1,6 +1,6 @@
 import unittest
 from datetime import date, time
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from fastapi import HTTPException
 
@@ -93,7 +93,7 @@ class TestAssistantClarification(unittest.IsolatedAsyncioTestCase):
 
     async def test_query_exposes_structured_events(self):
         events = [event("one", "Product Sync", 14)]
-        with patch.object(assistant.data_access, "list_events_window", AsyncMock(return_value=events)):
+        with patch.object(assistant.data_access, "list_occurrences", AsyncMock(return_value=events)):
             response = await assistant._handle_query(
                 {"id": "user-1"},
                 {"date": "2026-07-06"},
@@ -112,7 +112,7 @@ class TestAssistantClarification(unittest.IsolatedAsyncioTestCase):
                 90,
             )
         ]
-        with patch.object(assistant.data_access, "list_events_window", AsyncMock(return_value=events)):
+        with patch.object(assistant.data_access, "list_occurrences", AsyncMock(return_value=events)):
             response = await assistant._handle_query(
                 {"id": "user-1"},
                 {"date": "2026-07-06"},
@@ -198,7 +198,7 @@ class TestAssistantClarification(unittest.IsolatedAsyncioTestCase):
             event_on("one", "1-on-1", date(2026, 7, 7), time(10, 0), 30),
             event_on("two", "Focus Block", date(2026, 7, 7), time(9, 0), 60),
         ]
-        with patch.object(assistant.data_access, "list_events_window", AsyncMock(return_value=events)):
+        with patch.object(assistant.data_access, "list_occurrences", AsyncMock(return_value=events)):
             response = await assistant._handle_query(
                 {"id": "user-1"},
                 {"title": "1-on-1", "date": "2026-07-07"},
@@ -307,7 +307,7 @@ class TestAssistantClarification(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.result["new_time"], "15:00:00")
 
     async def test_find_slot_ignores_invalid_requested_time(self):
-        with patch.object(assistant.data_access, "list_events_window", AsyncMock(return_value=[])):
+        with patch.object(assistant.data_access, "list_occurrences", AsyncMock(return_value=[])):
             response = await assistant._handle_find_slot(
                 {"id": "user-1"},
                 {
@@ -322,7 +322,7 @@ class TestAssistantClarification(unittest.IsolatedAsyncioTestCase):
         self.assertGreater(len(response.result["slots"]), 0)
 
     async def test_find_slot_preserves_requested_title_for_create_followup(self):
-        with patch.object(assistant.data_access, "list_events_window", AsyncMock(return_value=[])):
+        with patch.object(assistant.data_access, "list_occurrences", AsyncMock(return_value=[])):
             response = await assistant._handle_find_slot(
                 {"id": "user-1"},
                 {
@@ -372,7 +372,7 @@ class TestAssistantClarification(unittest.IsolatedAsyncioTestCase):
 
     async def test_create_auto_picks_free_slot_when_default_time_conflicts(self):
         busy = [event_on("busy", "Standup", date(2026, 7, 10), time(9, 0), 60)]
-        with patch.object(assistant.data_access, "list_events_window", AsyncMock(return_value=busy)):
+        with patch.object(assistant.data_access, "list_occurrences", AsyncMock(return_value=busy)):
             response = await assistant._handle_create(
                 {"id": "user-1"},
                 {
@@ -459,16 +459,38 @@ class TestAssistantNativeTools(unittest.IsolatedAsyncioTestCase):
         self.assertIn("new_date and new_time", raised.exception.detail)
         update_event.assert_not_awaited()
 
-    async def test_confirmed_cancel_preserves_underscored_recurring_base_id(self):
+    async def test_confirmed_cancel_of_an_occurrence_skips_only_that_date(self):
         body = AssistantRequest(
             confirm=True,
             action="cancel",
             event_id="team_sync_2026-07-06",
         )
-        with patch.object(assistant_tools.data_access, "delete_event", AsyncMock()) as delete_event:
+        series = MagicMock(recurrence_exdates=[date(2026, 6, 29)])
+        updated = MagicMock()
+        updated.model_dump.return_value = {"id": "team_sync"}
+        with (
+            patch.object(assistant_tools.data_access, "delete_event", AsyncMock()) as delete_event,
+            patch.object(assistant_tools.data_access, "get_event", AsyncMock(return_value=series)),
+            patch.object(assistant_tools.data_access, "set_recurrence_exdates", AsyncMock(return_value=updated)) as set_exdates,
+            patch.object(assistant_tools, "schedule_event_notification"),
+        ):
             intent, result = await assistant_tools.execute_calendar_tool("user-1", body)
 
         self.assertEqual(intent, "cancel")
+        self.assertEqual(result["occurrence"], "2026-07-06")
+        # The underscored series id is preserved and only the one date is skipped.
+        set_exdates.assert_awaited_once_with("team_sync", "user-1", [date(2026, 6, 29), date(2026, 7, 6)])
+        delete_event.assert_not_awaited()
+
+    async def test_confirmed_cancel_of_a_series_deletes_it(self):
+        body = AssistantRequest(confirm=True, action="cancel", event_id="team_sync")
+        with (
+            patch.object(assistant_tools.data_access, "delete_event", AsyncMock()) as delete_event,
+            patch.object(assistant_tools.data_access, "get_event", AsyncMock(side_effect=RuntimeError("n/a"))),
+            patch.object(assistant_tools, "schedule_event_notification"),
+        ):
+            intent, result = await assistant_tools.execute_calendar_tool("user-1", body)
+
         self.assertEqual(result["event_id"], "team_sync")
         delete_event.assert_awaited_once_with("team_sync", "user-1")
 

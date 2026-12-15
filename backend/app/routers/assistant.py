@@ -418,7 +418,7 @@ async def _handle_query(user: dict, parsed: dict, locale: str = "en") -> Assista
     if target_date is None:
         target_date = _today()
 
-    all_events = await data_access.list_events_window(
+    all_events = await data_access.list_occurrences(
         user["id"],
         target_date - timedelta(days=1),
         target_date,
@@ -523,7 +523,7 @@ async def _free_slots_for_day(
     requested_time: time,
     count: int = 5,
 ) -> list[dict]:
-    all_events = await data_access.list_events_window(
+    all_events = await data_access.list_occurrences(
         user_id,
         target_date - timedelta(days=1),
         target_date,
@@ -553,7 +553,7 @@ async def _handle_create(user: dict, parsed: dict, locale: str = "en") -> Assist
     # If the user did not name a clock time, or asked for a free slot, auto-place.
     needs_free = prefer_free or not time_explicit
 
-    all_events = await data_access.list_events_window(
+    all_events = await data_access.list_occurrences(
         user["id"],
         target_date - timedelta(days=1),
         target_date,

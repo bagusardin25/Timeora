@@ -29,6 +29,7 @@ describe("preferences", () => {
       workingHoursStart: DEFAULT_PREFERENCES.workingHoursStart,
       workingHoursEnd: DEFAULT_PREFERENCES.workingHoursEnd,
       locale: DEFAULT_PREFERENCES.locale,
+      emailReminders: true,
     });
   });
 

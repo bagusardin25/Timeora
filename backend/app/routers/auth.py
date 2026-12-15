@@ -1,14 +1,18 @@
+import asyncio
+
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.security import HTTPAuthorizationCredentials
 
-from app.auth import get_current_user, security
+from app.auth import _decode_token, get_current_user, security
 from app.config import settings
 from app import data_access, local_auth
 from app.rate_limit import HOUR, MINUTE, client_ip, enforce
 from app.models import (
     AuthResponse,
     ChangePasswordRequest,
+    ForgotPasswordRequest,
+    ResetPasswordRequest,
     LoginRequest,
     LoginResponse,
     RefreshRequest,
@@ -30,6 +34,22 @@ REFRESH_PER_IP = (120, 5 * MINUTE)
 def _limit_login(request: Request, email: str) -> None:
     enforce(f"login:ip:{client_ip(request)}", *LOGIN_PER_IP, "Too many sign-in attempts")
     enforce(f"login:acct:{email.strip().lower()}", *LOGIN_PER_ACCOUNT, "Too many sign-in attempts")
+
+
+def _app_url(path: str) -> str:
+    from urllib.parse import quote
+
+    return quote(f"{settings.PUBLIC_APP_URL.rstrip('/')}{path}", safe="")
+
+
+def _provider_error_code(resp: httpx.Response) -> str:
+    try:
+        body = resp.json()
+    except Exception:  # noqa: BLE001
+        return ""
+    if not isinstance(body, dict):
+        return ""
+    return str(body.get("error_code") or body.get("code") or body.get("error") or "")
 
 
 def _raise_if_provider_throttled(resp: httpx.Response) -> None:
@@ -116,11 +136,30 @@ async def _refresh_local(body: RefreshRequest) -> RefreshResponse:
     return RefreshResponse(access_token=access, refresh_token=refresh)
 
 
+async def _register_with_confirmation(body: RegisterRequest) -> AuthResponse:
+    """Public sign-up: Supabase emails a confirmation link; no session until confirmed."""
+    url = f"{settings.SUPABASE_URL}/auth/v1/signup?redirect_to={_app_url('/login?confirmed=1')}"
+    payload: dict = {"email": body.email, "password": body.password}
+    if body.name:
+        payload["data"] = {"full_name": body.name}
+    resp = await _post_supabase(url, payload)
+    _raise_if_provider_throttled(resp)
+    if resp.status_code not in (200, 201):
+        print(f"[auth] signup rejected by provider: HTTP {resp.status_code}")
+        if resp.status_code == 422:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Password does not meet requirements")
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Registration failed")
+    # Same response whether or not the address already existed (no enumeration).
+    return AuthResponse(message="Check your inbox to confirm your email, then sign in.", requires_confirmation=True)
+
+
 @router.post("/register", response_model=AuthResponse, status_code=status.HTTP_201_CREATED)
 async def register(body: RegisterRequest, request: Request):
     enforce(f"register:ip:{client_ip(request)}", *REGISTER_PER_IP, "Too many sign-up attempts")
     if local_auth.enabled():
         return await _register_local(body)
+    if settings.AUTH_REQUIRE_EMAIL_CONFIRMATION:
+        return await _register_with_confirmation(body)
     url = f"{settings.SUPABASE_URL}/auth/v1/admin/users"
     payload = {
         "email": body.email,
@@ -190,6 +229,11 @@ async def login(body: LoginRequest, request: Request):
     _raise_if_provider_throttled(resp)
 
     if resp.status_code != 200:
+        if _provider_error_code(resp) == "email_not_confirmed":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Please confirm your email address first. Check your inbox for the link.",
+            )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid credentials",
@@ -329,3 +373,81 @@ async def change_password(
         print(f"[auth] password change rejected for {user['id']}: HTTP {resp.status_code}")
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Password does not meet requirements")
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+FORGOT_PER_IP = (10, HOUR)
+FORGOT_PER_ACCOUNT = (3, HOUR)
+_FORGOT_MESSAGE = "If an account exists for that email, a reset link is on its way."
+
+
+@router.post("/forgot-password", status_code=status.HTTP_202_ACCEPTED)
+async def forgot_password(body: ForgotPasswordRequest, request: Request):
+    """Send a reset link. Always the same answer, so it reveals no accounts."""
+    email = body.email.strip().lower()
+    enforce(f"forgot:ip:{client_ip(request)}", *FORGOT_PER_IP, "Too many reset requests")
+    enforce(f"forgot:acct:{email}", *FORGOT_PER_ACCOUNT, "Too many reset requests")
+
+    if local_auth.enabled():
+        user = await local_auth.get_user_by_email(email)
+        if user:
+            token = local_auth.issue_reset_token(str(user["id"]), user["email"])
+            # Local dev has no mail server: the link goes to the API log only.
+            print(f"[auth] local password reset link: {settings.PUBLIC_APP_URL.rstrip('/')}/reset-password?token={token}")
+        return {"detail": _FORGOT_MESSAGE}
+
+    url = f"{settings.SUPABASE_URL}/auth/v1/recover?redirect_to={_app_url('/reset-password')}"
+    resp = await _post_supabase(url, {"email": email})
+    if resp.status_code not in (200, 204):
+        # Logged, never surfaced: the reply must not depend on the account.
+        print(f"[auth] recover request failed: HTTP {resp.status_code}")
+    return {"detail": _FORGOT_MESSAGE}
+
+
+@router.post("/reset-password", status_code=status.HTTP_204_NO_CONTENT)
+async def reset_password(body: ResetPasswordRequest, request: Request):
+    """Set a new password with the token from the reset email."""
+    enforce(f"reset:ip:{client_ip(request)}", 20, HOUR, "Too many reset attempts")
+    if local_auth.enabled():
+        try:
+            payload = local_auth.decode_reset(body.token)
+        except Exception as exc:  # noqa: BLE001
+            raise HTTPException(status_code=400, detail="This reset link is invalid or has expired") from exc
+        await local_auth.update_password(payload["sub"], body.new_password)
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+    # Only a session created by the emailed recovery link may skip the
+    # current-password check; a stolen everyday access token must not.
+    try:
+        claims = await asyncio.to_thread(_decode_token, body.token)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=400, detail="This reset link is invalid or has expired") from exc
+    methods = {
+        entry.get("method")
+        for entry in claims.get("amr") or []
+        if isinstance(entry, dict)
+    }
+    if "recovery" not in methods:
+        raise HTTPException(status_code=400, detail="This reset link is invalid or has expired")
+
+    resp = await _supabase_user_call_json(
+        "PUT", f"{settings.SUPABASE_URL}/auth/v1/user", body.token, {"password": body.new_password}
+    )
+    _raise_if_provider_throttled(resp)
+    if resp.status_code == 401:
+        raise HTTPException(status_code=400, detail="This reset link is invalid or has expired")
+    if resp.status_code != 200:
+        print(f"[auth] password reset rejected: HTTP {resp.status_code}")
+        raise HTTPException(status_code=400, detail="Password does not meet requirements")
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+async def _supabase_user_call_json(method: str, url: str, access_token: str, payload: dict) -> httpx.Response:
+    headers = {**_supabase_headers(), "Authorization": f"Bearer {access_token}"}
+    try:
+        async with httpx.AsyncClient(timeout=AUTH_PROVIDER_TIMEOUT, trust_env=False) as client:
+            return await client.request(method, url, json=payload, headers=headers)
+    except httpx.RequestError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Authentication provider unavailable",
+        ) from exc

@@ -33,6 +33,10 @@ export type EventData = {
   duration_minutes: number;
   participants: string;
   recurrence_rule?: string | null;
+  /** Last date a recurring series occurs (inclusive); null = no end. */
+  recurrence_until?: string | null;
+  /** Set when the dialog was opened from one occurrence of a series. */
+  occurrence_date?: string | null;
   category?: string | null;
   description: string;
   location_url?: string | null;
@@ -133,6 +137,8 @@ export function EventDialog({
       duration_minutes: formData.duration_minutes || 60,
       participants: formData.participants || "",
       recurrence_rule: formData.recurrence_rule || null,
+      recurrence_until: formData.recurrence_rule ? formData.recurrence_until || null : null,
+      occurrence_date: formData.occurrence_date ?? null,
       category: formData.category || inferCategoryFromTitle(title) || null,
       description: formData.description || "",
       location_url: formData.location_url || null,
@@ -359,6 +365,22 @@ export function EventDialog({
                 <option value="weekly">{t("calendar.recurrenceWeekly")}</option>
                 <option value="monthly">{t("calendar.recurrenceMonthly")}</option>
               </select>
+              {formData.recurrence_rule ? (
+                <div className="grid gap-1.5 pt-1">
+                  <Label htmlFor="recurrence-until" className="text-zinc-600 dark:text-zinc-400">
+                    {t("recurring.endsOn")}
+                  </Label>
+                  <Input
+                    id="recurrence-until"
+                    type="date"
+                    min={formData.date}
+                    value={formData.recurrence_until || ""}
+                    onChange={(e) => setFormData({ ...formData, recurrence_until: e.target.value || null })}
+                    aria-describedby="recurrence-until-hint"
+                  />
+                  <p id="recurrence-until-hint" className="text-[11px] text-zinc-500">{t("recurring.endsOnHint")}</p>
+                </div>
+              ) : null}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

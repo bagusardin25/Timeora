@@ -9,11 +9,13 @@ import { Label } from "@/components/ui/label";
 import { ArrowLeft, Save, User, Clock, Shield, Trash2, Download } from "lucide-react";
 import {
   DEFAULT_PREFERENCES,
+  mergeRemotePreferences,
   readStoredPreferences,
   savePreferences,
+  toRemotePreferences,
   type UserPreferences,
 } from "@/lib/preferences";
-import { changePassword, deleteAccount, exportIcs } from "@/lib/api";
+import { changePassword, deleteAccount, exportIcs, fetchRemotePreferences, saveRemotePreferences } from "@/lib/api";
 import { getTokenEmail } from "@/lib/session";
 import { LanguageToggle } from "@/components/language-toggle";
 import { useI18n } from "@/components/i18n-provider";
@@ -70,13 +72,27 @@ export default function ProfilePage() {
     const detected = Intl.DateTimeFormat().resolvedOptions().timeZone;
     const stored = readStoredPreferences(detected);
     setPreferences({ ...stored, locale });
+
+    // Account preferences follow the user across devices; the browser copy
+    // is a cache. A failed fetch leaves the local values in place.
+    let cancelled = false;
+    fetchRemotePreferences()
+      .then((remote) => {
+        if (cancelled) return;
+        const merged = savePreferences(mergeRemotePreferences({ ...stored, locale }, remote));
+        setPreferences(merged);
+      })
+      .catch((error: unknown) => console.warn("Could not load account preferences", error));
+    return () => {
+      cancelled = true;
+    };
   }, [router, locale]);
 
-  const handleChange = (key: keyof UserPreferences, value: string | number) => {
+  const handleChange = (key: keyof UserPreferences, value: string | number | boolean) => {
     setPreferences((prev) => ({ ...prev, [key]: value }));
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     setIsSaving(true);
     setMessage(null);
 
@@ -85,8 +101,7 @@ export default function ProfilePage() {
       setPreferences(normalized);
       setStoredLocale(normalized.locale);
       setLocale(normalized.locale);
-
-      // Optional: sync to backend later
+      await saveRemotePreferences(toRemotePreferences(normalized));
       setMessage(t("profile.saved"));
       setTimeout(() => setMessage(null), 2500);
     } catch {
@@ -322,6 +337,18 @@ export default function ProfilePage() {
               </div>
             </div>
             <p className="text-[11px] text-slate-400 dark:text-zinc-500 -mt-3">{t("profilePage.workHint")}</p>
+            <label className="flex items-start gap-3 rounded-2xl border border-slate-200/70 dark:border-white/10 p-3 cursor-pointer">
+              <input
+                type="checkbox"
+                className="mt-1 h-4 w-4 accent-violet-600"
+                checked={preferences.emailReminders}
+                onChange={(e) => handleChange("emailReminders", e.target.checked)}
+              />
+              <span>
+                <span className="block text-sm font-medium">{t("profilePage.emailReminders")}</span>
+                <span className="block text-[11px] text-slate-500 dark:text-zinc-400">{t("profilePage.emailRemindersHint")}</span>
+              </span>
+            </label>
           </div>
         </section>
 

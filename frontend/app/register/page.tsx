@@ -59,6 +59,7 @@ export default function RegisterPage() {
         access_token?: string;
         refresh_token?: string;
         detail?: unknown;
+        requires_confirmation?: boolean;
       };
 
       if (!response.ok) {
@@ -68,6 +69,9 @@ export default function RegisterPage() {
       if (data.access_token) {
         persistAuthTokens(data);
         router.push('/dashboard');
+      } else if (data.requires_confirmation) {
+        // Email confirmation is on: no session until the link is clicked.
+        setSuccess(t('auth.checkInbox'));
       } else {
         setSuccess(t('auth.accountCreated'));
         setTimeout(() => {
