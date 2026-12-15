@@ -16,6 +16,7 @@ from app.routers import (
     export,
     health,
     integrations,
+    me,
     parse,
 )
 
@@ -66,6 +67,7 @@ app.include_router(assistant.router, prefix="/api", tags=["assistant"])
 app.include_router(analytics.router, prefix="/api", tags=["analytics"])
 app.include_router(export.router, prefix="/api", tags=["export"])
 app.include_router(integrations.router, prefix="/api", tags=["integrations"])
+app.include_router(me.router, prefix="/api", tags=["me"])
 
 
 @app.get("/")

@@ -42,7 +42,70 @@ async def upsert_user(user_id: str, email: str) -> None:
         return
 
 
-_USER_DATA_TABLES = ("sync_logs", "webhook_subscriptions", "integrations", "events")
+_USER_DATA_TABLES = ("sync_logs", "webhook_subscriptions", "integrations", "events", "user_preferences")
+_PREFERENCE_FIELDS = ("timezone", "locale", "default_duration", "work_start", "work_end")
+
+
+def _preferences_row(row) -> dict:
+    prefs = {field: row[field] for field in _PREFERENCE_FIELDS if row[field] is not None}
+    for field in ("work_start", "work_end"):
+        value = prefs.get(field)
+        if value is not None and not isinstance(value, str):
+            prefs[field] = value.strftime("%H:%M")
+        elif isinstance(value, str):
+            prefs[field] = value[:5]
+    return prefs
+
+
+async def get_preferences(user_id: str) -> dict:
+    """Stored preferences (only the fields the user has set)."""
+    if _use_supabase_rest():
+        return await supabase_store.get_preferences(user_id)
+    pool = await ensure_pool()
+    if pool is None:
+        raise HTTPException(status_code=503, detail="Database not connected")
+    row = await pool.fetchrow(
+        "SELECT timezone, locale, default_duration, work_start, work_end FROM user_preferences WHERE user_id = $1",
+        user_id,
+    )
+    return _preferences_row(row) if row else {}
+
+
+async def save_preferences(user_id: str, email: str, prefs: dict) -> dict:
+    """Merge ``prefs`` into the stored row and return the full stored set."""
+    await upsert_user(user_id, email)  # the FK needs the mirror row
+    merged = {**await get_preferences(user_id), **prefs}
+    if _use_supabase_rest():
+        await supabase_store.save_preferences(user_id, merged)
+        return merged
+    pool = await ensure_pool()
+    if pool is None:
+        raise HTTPException(status_code=503, detail="Database not connected")
+    from datetime import time as _time
+
+    def _t(value):
+        return _time.fromisoformat(value) if isinstance(value, str) else value
+
+    await pool.execute(
+        """
+        INSERT INTO user_preferences (user_id, timezone, locale, default_duration, work_start, work_end, updated_at)
+        VALUES ($1, $2, $3, $4, $5, $6, NOW())
+        ON CONFLICT (user_id) DO UPDATE SET
+            timezone = EXCLUDED.timezone,
+            locale = EXCLUDED.locale,
+            default_duration = EXCLUDED.default_duration,
+            work_start = EXCLUDED.work_start,
+            work_end = EXCLUDED.work_end,
+            updated_at = NOW()
+        """,
+        user_id,
+        merged.get("timezone"),
+        merged.get("locale"),
+        merged.get("default_duration"),
+        _t(merged.get("work_start")),
+        _t(merged.get("work_end")),
+    )
+    return merged
 
 
 async def delete_user_data(user_id: str) -> None:

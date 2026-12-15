@@ -5,7 +5,7 @@ from urllib.parse import urlparse
 
 import json
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 MAX_JSON_OBJECT_BYTES = 10_000
 MAX_EXTERNAL_IDS = 10
@@ -394,3 +394,37 @@ class IcsImportResult(BaseModel):
     skipped: int
     errors: list[str] = Field(default_factory=list)
     events: list[EventResponse] = Field(default_factory=list)
+
+
+
+_HHMM_RE = r"^([01]\d|2[0-3]):[0-5]\d$"
+
+
+class UserPreferences(BaseModel):
+    """Account-level settings; every field optional so partial saves work."""
+
+    timezone: str | None = Field(None, max_length=64)
+    locale: Literal["en", "id"] | None = None
+    default_duration: int | None = Field(None, ge=5, le=480)
+    work_start: str | None = Field(None, pattern=_HHMM_RE)
+    work_end: str | None = Field(None, pattern=_HHMM_RE)
+
+    @field_validator("timezone")
+    @classmethod
+    def _valid_timezone(cls, value: str | None) -> str | None:
+        cleaned = (value or "").strip()
+        if not cleaned:
+            return None
+        from zoneinfo import ZoneInfo
+
+        try:
+            ZoneInfo(cleaned)
+        except Exception as exc:  # noqa: BLE001
+            raise ValueError("timezone must be an IANA name such as Asia/Jakarta") from exc
+        return cleaned
+
+    @model_validator(mode="after")
+    def _working_hours_order(self) -> "UserPreferences":
+        if self.work_start and self.work_end and self.work_start >= self.work_end:
+            raise ValueError("work_end must be after work_start")
+        return self

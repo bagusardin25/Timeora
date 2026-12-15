@@ -173,6 +173,35 @@ async def upsert_user(user_id: str, email: str) -> None:
         print(f"[supabase_store] upsert user failed: {resp.status_code} {resp.text[:200]}")
 
 
+async def get_preferences(user_id: str) -> dict:
+    resp = await _request(
+        "get",
+        f"{_base()}/user_preferences",
+        params={"user_id": f"eq.{user_id}", "select": "timezone,locale,default_duration,work_start,work_end"},
+        headers=_HEADERS(),
+    )
+    if resp.status_code != 200:
+        raise HTTPException(status_code=502, detail="Failed to load preferences")
+    rows = resp.json()
+    if not rows:
+        return {}
+    row = rows[0]
+    prefs = {key: value for key, value in row.items() if value is not None}
+    for field in ("work_start", "work_end"):
+        if isinstance(prefs.get(field), str):
+            prefs[field] = prefs[field][:5]
+    return prefs
+
+
+async def save_preferences(user_id: str, prefs: dict) -> None:
+    payload = {"user_id": user_id, **prefs, "updated_at": datetime.utcnow().isoformat() + "Z"}
+    headers = {**_HEADERS(), "Prefer": "resolution=merge-duplicates,return=minimal"}
+    resp = await _request("post", f"{_base()}/user_preferences", json=payload, headers=headers)
+    if resp.status_code not in (200, 201, 204):
+        print(f"[supabase_store] save preferences failed: HTTP {resp.status_code} {resp.text[:200]}")
+        raise HTTPException(status_code=502, detail="Failed to save preferences")
+
+
 async def delete_user_data(user_id: str, tables: tuple[str, ...]) -> None:
     for table in (*tables, "users"):
         column = "id" if table == "users" else "user_id"

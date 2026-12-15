@@ -35,6 +35,21 @@ def _events_as_dicts(events) -> list[dict]:
     return event_dicts
 
 
+async def _working_hours(user_id: str) -> list[int] | None:
+    """Hours of the user's working day for the heatmap; None = API default."""
+    try:
+        prefs = await data_access.get_preferences(user_id)
+    except Exception:  # noqa: BLE001 - preferences are optional; never fail the heatmap
+        return None
+    start, end = prefs.get("work_start"), prefs.get("work_end")
+    if not start or not end:
+        return None
+    start_hour = int(start[:2])
+    end_hour = int(end[:2]) + (1 if end[3:5] != "00" else 0)
+    hours = list(range(start_hour, min(end_hour, 24)))
+    return hours or None
+
+
 def _reference_date(ref_date: str | None, tz: str | None = None) -> date:
     if ref_date:
         try:
@@ -69,7 +84,11 @@ async def get_availability_heatmap(
     """Return a weekly hour-by-day availability heatmap."""
     reference = _reference_date(ref_date, tz)
     all_events = await data_access.list_events(user["id"])
-    result = availability_heatmap(_events_as_dicts(all_events), reference_date=reference)
+    result = availability_heatmap(
+        _events_as_dicts(all_events),
+        reference_date=reference,
+        hours=await _working_hours(user["id"]),
+    )
     return AvailabilityHeatmap(**result)
 
 
