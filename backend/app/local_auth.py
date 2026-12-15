@@ -197,3 +197,26 @@ async def update_password(user_id: str, new_password: str) -> None:
         user_id,
         hash_password(new_password),
     )
+
+
+_RESET_TTL_SECONDS = 30 * 60
+
+
+def issue_reset_token(user_id: str, email: str) -> str:
+    now = int(time.time())
+    return _encode({
+        "sub": str(user_id),
+        "email": email,
+        "aud": LOCAL_AUDIENCE,
+        "iss": LOCAL_ISSUER,
+        "typ": "reset",
+        "iat": now,
+        "exp": now + _RESET_TTL_SECONDS,
+    })
+
+
+def decode_reset(token: str) -> dict:
+    payload = decode_token(token)
+    if payload.get("typ") != "reset":
+        raise jwt.InvalidTokenError("Not a reset token")
+    return payload

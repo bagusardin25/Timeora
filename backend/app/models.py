@@ -223,6 +223,15 @@ class RegisterRequest(BaseModel):
         return cleaned or None
 
 
+class ForgotPasswordRequest(BaseModel):
+    email: str = Field(..., min_length=3, max_length=254)
+
+
+class ResetPasswordRequest(BaseModel):
+    token: str = Field(..., min_length=10, max_length=4096)
+    new_password: str = Field(..., min_length=8, max_length=128)
+
+
 class ChangePasswordRequest(BaseModel):
     current_password: str = Field(..., min_length=1, max_length=128)
     new_password: str = Field(..., min_length=8, max_length=128)
@@ -233,6 +242,7 @@ class AuthResponse(BaseModel):
     refresh_token: str | None = None
     token_type: str = "bearer"
     message: str | None = None
+    requires_confirmation: bool = False
 
 
 class LoginResponse(BaseModel):
