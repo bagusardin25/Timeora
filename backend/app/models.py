@@ -5,7 +5,7 @@ from urllib.parse import urlparse
 
 import json
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 MAX_JSON_OBJECT_BYTES = 10_000
 MAX_EXTERNAL_IDS = 10
@@ -124,6 +124,7 @@ class EventCreate(BaseModel):
     tags: list[str] = Field(default_factory=list, max_length=20)
     reminder_minutes: int | None = Field(None, ge=0, le=10080)
     external_ids: dict[str, str] = Field(default_factory=dict)
+    recurrence_until: Date | None = None
 
     _external_ids = field_validator("external_ids")(_bounded_external_ids)
     _title = field_validator("title")(_normalize_title)
@@ -145,6 +146,7 @@ class EventUpdate(BaseModel):
     priority: Literal["low", "normal", "important"] | None = None
     tags: list[str] | None = Field(None, max_length=20)
     reminder_minutes: int | None = Field(None, ge=0, le=10080)
+    recurrence_until: Date | None = None
 
     _title = field_validator("title")(_normalize_title)
     _location_url = field_validator("location_url")(_validate_location_url)
@@ -168,6 +170,8 @@ class EventResponse(BaseModel):
     tags: list[str] = Field(default_factory=list)
     reminder_minutes: int | None = None
     external_ids: dict[str, str] = Field(default_factory=dict)
+    recurrence_until: Date | None = None
+    recurrence_exdates: list[Date] = Field(default_factory=list)
     sync_status: str = "not_synced"
     last_synced_at: DateTime | None = None
 
@@ -223,6 +227,15 @@ class RegisterRequest(BaseModel):
         return cleaned or None
 
 
+class ForgotPasswordRequest(BaseModel):
+    email: str = Field(..., min_length=3, max_length=254)
+
+
+class ResetPasswordRequest(BaseModel):
+    token: str = Field(..., min_length=10, max_length=4096)
+    new_password: str = Field(..., min_length=8, max_length=128)
+
+
 class ChangePasswordRequest(BaseModel):
     current_password: str = Field(..., min_length=1, max_length=128)
     new_password: str = Field(..., min_length=8, max_length=128)
@@ -233,6 +246,7 @@ class AuthResponse(BaseModel):
     refresh_token: str | None = None
     token_type: str = "bearer"
     message: str | None = None
+    requires_confirmation: bool = False
 
 
 class LoginResponse(BaseModel):
@@ -394,3 +408,39 @@ class IcsImportResult(BaseModel):
     skipped: int
     errors: list[str] = Field(default_factory=list)
     events: list[EventResponse] = Field(default_factory=list)
+
+
+
+_HHMM_RE = r"^([01]\d|2[0-3]):[0-5]\d$"
+
+
+class UserPreferences(BaseModel):
+    """Account-level settings; every field optional so partial saves work."""
+
+    timezone: str | None = Field(None, max_length=64)
+    locale: Literal["en", "id"] | None = None
+    default_duration: int | None = Field(None, ge=5, le=480)
+    work_start: str | None = Field(None, pattern=_HHMM_RE)
+    work_end: str | None = Field(None, pattern=_HHMM_RE)
+    # Email reminders for events that have a reminder set (None = on).
+    email_reminders: bool | None = None
+
+    @field_validator("timezone")
+    @classmethod
+    def _valid_timezone(cls, value: str | None) -> str | None:
+        cleaned = (value or "").strip()
+        if not cleaned:
+            return None
+        from zoneinfo import ZoneInfo
+
+        try:
+            ZoneInfo(cleaned)
+        except Exception as exc:  # noqa: BLE001
+            raise ValueError("timezone must be an IANA name such as Asia/Jakarta") from exc
+        return cleaned
+
+    @model_validator(mode="after")
+    def _working_hours_order(self) -> "UserPreferences":
+        if self.work_start and self.work_end and self.work_start >= self.work_end:
+            raise ValueError("work_end must be after work_start")
+        return self

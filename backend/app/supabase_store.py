@@ -5,6 +5,7 @@ import httpx
 from fastapi import HTTPException, status
 
 from app.core import conflicts as conflicts_engine
+from app.core.recurrence import occurrences_between
 from app.config import settings
 from app.http_client import supabase_client
 from app.models import (
@@ -115,6 +116,8 @@ def _row_to_event(row: dict) -> EventResponse:
         tags=string_list(row.get("tags")),
         reminder_minutes=row.get("reminder_minutes"),
         external_ids=json_object(row.get("external_ids")),
+        recurrence_until=row.get("recurrence_until"),
+        recurrence_exdates=list(row.get("recurrence_exdates") or []),
         sync_status=row.get("sync_status") or "not_synced",
         last_synced_at=row.get("last_synced_at"),
     )
@@ -124,6 +127,8 @@ def _serialize_event_payload(data: dict) -> dict:
     payload = dict(data)
     if "date" in payload and hasattr(payload["date"], "isoformat"):
         payload["date"] = payload["date"].isoformat()
+    if payload.get("recurrence_until") is not None and hasattr(payload["recurrence_until"], "isoformat"):
+        payload["recurrence_until"] = payload["recurrence_until"].isoformat()
     if "start_time" in payload and hasattr(payload["start_time"], "isoformat"):
         payload["start_time"] = payload["start_time"].isoformat()
     return payload
@@ -171,6 +176,158 @@ async def upsert_user(user_id: str, email: str) -> None:
     )
     if resp.status_code not in (200, 201):
         print(f"[supabase_store] upsert user failed: {resp.status_code} {resp.text[:200]}")
+
+
+async def get_preferences(user_id: str) -> dict:
+    resp = await _request(
+        "get",
+        f"{_base()}/user_preferences",
+        params={"user_id": f"eq.{user_id}", "select": "timezone,locale,default_duration,work_start,work_end,email_reminders"},
+        headers=_HEADERS(),
+    )
+    if resp.status_code != 200:
+        raise HTTPException(status_code=502, detail="Failed to load preferences")
+    rows = resp.json()
+    if not rows:
+        return {}
+    row = rows[0]
+    prefs = {key: value for key, value in row.items() if value is not None}
+    for field in ("work_start", "work_end"):
+        if isinstance(prefs.get(field), str):
+            prefs[field] = prefs[field][:5]
+    return prefs
+
+
+async def save_preferences(user_id: str, prefs: dict) -> None:
+    payload = {"user_id": user_id, **prefs, "updated_at": datetime.utcnow().isoformat() + "Z"}
+    headers = {**_HEADERS(), "Prefer": "resolution=merge-duplicates,return=minimal"}
+    resp = await _request("post", f"{_base()}/user_preferences", json=payload, headers=headers)
+    if resp.status_code not in (200, 201, 204):
+        print(f"[supabase_store] save preferences failed: HTTP {resp.status_code} {resp.text[:200]}")
+        raise HTTPException(status_code=502, detail="Failed to save preferences")
+
+
+async def get_feed_token(user_id: str) -> str | None:
+    resp = await _request(
+        "get", f"{_base()}/calendar_feeds", params={"user_id": f"eq.{user_id}", "select": "token"}, headers=_HEADERS()
+    )
+    if resp.status_code != 200:
+        raise HTTPException(status_code=502, detail="Failed to load calendar feed")
+    rows = resp.json()
+    return rows[0]["token"] if rows else None
+
+
+async def set_feed_token(user_id: str, token: str) -> None:
+    headers = {**_HEADERS(), "Prefer": "resolution=merge-duplicates,return=minimal"}
+    resp = await _request(
+        "post",
+        f"{_base()}/calendar_feeds",
+        json={"user_id": user_id, "token": token, "created_at": datetime.utcnow().isoformat() + "Z"},
+        headers=headers,
+    )
+    if resp.status_code not in (200, 201, 204):
+        raise HTTPException(status_code=502, detail="Failed to save calendar feed")
+
+
+async def delete_feed(user_id: str) -> None:
+    resp = await _request(
+        "delete", f"{_base()}/calendar_feeds", params={"user_id": f"eq.{user_id}"}, headers=_HEADERS()
+    )
+    if resp.status_code not in (200, 204):
+        raise HTTPException(status_code=502, detail="Failed to delete calendar feed")
+
+
+async def user_for_feed_token(token: str) -> str | None:
+    resp = await _request(
+        "get", f"{_base()}/calendar_feeds", params={"token": f"eq.{token}", "select": "user_id"}, headers=_HEADERS()
+    )
+    if resp.status_code != 200:
+        raise HTTPException(status_code=502, detail="Failed to load calendar feed")
+    rows = resp.json()
+    return str(rows[0]["user_id"]) if rows else None
+
+
+async def reminder_candidates(start_date: date, end_date: date, limit: int) -> list[dict]:
+    lo, hi = start_date.isoformat(), end_date.isoformat()
+    params = [
+        ("select", "*"),
+        ("reminder_minutes", "not.is.null"),
+        ("deleted_at", "is.null"),
+        (
+            "or",
+            f"(and(date.gte.{lo},date.lte.{hi}),"
+            f"and(recurrence_rule.not.is.null,date.lte.{hi},"
+            f"or(recurrence_until.is.null,recurrence_until.gte.{lo})))",
+        ),
+        ("order", "date.asc,start_time.asc"),
+        ("limit", str(limit)),
+    ]
+    resp = await _request("get", f"{_base()}/events", params=params, headers=_HEADERS())
+    if resp.status_code != 200:
+        raise HTTPException(status_code=502, detail="Failed to fetch reminder events")
+    rows = resp.json()
+    if not rows:
+        return []
+    owner_ids = sorted({str(row["user_id"]) for row in rows})
+    id_filter = f"in.({','.join(owner_ids)})"
+    users = await _request(
+        "get", f"{_base()}/users", params={"id": id_filter, "select": "id,email"}, headers=_HEADERS()
+    )
+    prefs = await _request(
+        "get",
+        f"{_base()}/user_preferences",
+        params={"user_id": id_filter, "select": "user_id,timezone,locale,email_reminders"},
+        headers=_HEADERS(),
+    )
+    if users.status_code != 200 or prefs.status_code != 200:
+        raise HTTPException(status_code=502, detail="Failed to fetch reminder owners")
+    emails = {str(u["id"]): u.get("email") for u in users.json()}
+    settings_by_user = {str(p["user_id"]): p for p in prefs.json()}
+    result = []
+    for row in rows:
+        owner = str(row["user_id"])
+        owner_prefs = settings_by_user.get(owner, {})
+        if owner_prefs.get("email_reminders") is False or not emails.get(owner):
+            continue
+        event = _row_to_event(row).model_dump(mode="json")
+        event.update(
+            owner_email=emails[owner],
+            owner_timezone=owner_prefs.get("timezone"),
+            owner_locale=owner_prefs.get("locale"),
+        )
+        result.append(event)
+    return result
+
+
+async def claim_reminder(event_id: str, user_id: str, occurrence_date: date, fire_at: datetime) -> bool:
+    headers = {**_HEADERS(), "Prefer": "resolution=ignore-duplicates,return=representation"}
+    resp = await _request(
+        "post",
+        f"{_base()}/reminder_deliveries",
+        json={
+            "event_id": event_id,
+            "user_id": user_id,
+            "occurrence_date": occurrence_date.isoformat(),
+            "fire_at": fire_at.isoformat(),
+        },
+        headers=headers,
+    )
+    if resp.status_code not in (200, 201):
+        raise HTTPException(status_code=502, detail="Failed to record reminder")
+    return bool(resp.json())
+
+
+async def release_reminder(event_id: str, occurrence_date: date, fire_at: datetime) -> None:
+    await _request(
+        "delete",
+        f"{_base()}/reminder_deliveries",
+        params={
+            "event_id": f"eq.{event_id}",
+            "occurrence_date": f"eq.{occurrence_date.isoformat()}",
+            "fire_at": f"eq.{fire_at.isoformat()}",
+        },
+        headers=_HEADERS(),
+    )
 
 
 async def delete_user_data(user_id: str, tables: tuple[str, ...]) -> None:
@@ -302,11 +459,11 @@ async def _events_for_conflict_check(
     user_id: str,
     event_date: date,
 ) -> list[EventResponse]:
-    return await list_events_window(
-        user_id,
-        event_date - timedelta(days=1),
-        event_date + timedelta(days=1),
-    )
+    """Events around event_date with recurring series expanded to occurrences."""
+    window_start, window_end = event_date - timedelta(days=1), event_date + timedelta(days=1)
+    events = await list_events_for_calendar(user_id, window_start, window_end)
+    dicts = occurrences_between(_events_as_dicts(events), window_start, window_end)
+    return [EventResponse(**d) for d in dicts]
 
 
 def _find_conflict_in_events(
@@ -403,6 +560,8 @@ async def create_event(user_id: str, body: EventCreate) -> EventResponse:
             "tags": body.tags,
             "reminder_minutes": body.reminder_minutes,
             "external_ids": body.external_ids,
+            # Only sent when set, so a database without the column still works.
+            **({"recurrence_until": body.recurrence_until.isoformat()} if body.recurrence_until else {}),
         }
     )
     url = f"{_base()}/events"
@@ -527,3 +686,21 @@ async def check_conflict(
         duration_minutes,
     )
     return True, conflict["title"], alts
+
+
+
+async def set_recurrence_exdates(event_id: str, user_id: str, exdates: list[date]) -> EventResponse:
+    resp = await _request(
+        "patch",
+        f"{_base()}/events",
+        params={"id": f"eq.{event_id}", "user_id": f"eq.{user_id}", "deleted_at": "is.null"},
+        json={"recurrence_exdates": [d.isoformat() for d in exdates]},
+        headers={**_HEADERS(), "Prefer": "return=representation"},
+    )
+    if resp.status_code != 200:
+        print(f"[supabase_store] set exdates failed: HTTP {resp.status_code} {resp.text[:200]}")
+        raise HTTPException(status_code=502, detail="Failed to update event")
+    rows = resp.json()
+    if not rows:
+        raise HTTPException(status_code=404, detail="Event not found")
+    return _row_to_event(rows[0])

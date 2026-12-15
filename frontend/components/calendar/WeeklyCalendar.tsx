@@ -38,6 +38,8 @@ interface WeeklyCalendarProps {
   onEventEdit?: (eventId: string) => void;
   onEventDelete?: (event: EventData) => void;
   onEventAskAI?: (event: EventData) => void;
+  /** Jump the calendar to this date (YYYY-MM-DD) whenever it changes. */
+  focusDate?: string | null;
 }
 
 const UNCATEGORIZED_CATEGORY_KEY = "uncategorized";
@@ -150,12 +152,21 @@ export function WeeklyCalendar({
   onEventEdit,
   onEventDelete,
   onEventAskAI,
+  focusDate,
 }: WeeklyCalendarProps) {
   const { t, locale } = useI18n();
   const calendarRef = useRef<FullCalendar>(null);
   // The range FullCalendar is showing; category counts describe only this.
   const [visibleRange, setVisibleRange] = React.useState<{ start: number; end: number } | null>(null);
   const categoryDragEventIdRef = useRef<string | null>(null);
+
+  React.useEffect(() => {
+    if (!focusDate) return;
+    // FullCalendar re-renders with flushSync, which React refuses inside an
+    // effect; run the jump as its own task.
+    const id = window.setTimeout(() => calendarRef.current?.getApi().gotoDate(focusDate), 0);
+    return () => window.clearTimeout(id);
+  }, [focusDate]);
 
   // Render custom event content — defined inside the component so it can
   // access `categoryDragEventIdRef` as a fallback when FullCalendar's

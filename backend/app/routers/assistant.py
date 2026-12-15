@@ -45,6 +45,20 @@ _TITLE_FLUFF_RE = re.compile(
     r"\b(?:yg|yang)\s+tersedia\b|\bavailable\b|\byang\s+ada\b",
     re.I,
 )
+# Words of a schedule *question* ("apa jadwalku besok?", "what's on my
+# calendar today"). A "title" made only of these is no title at all: the
+# user wants the day's agenda, not events named "apa jadwalku".
+_QUESTION_FILLER = frozenset(
+    """
+    apa apakah ada adakah aja saja dong ya kah sih
+    jadwal jadwalku jadwalmu agenda agendaku acara acaraku kegiatan kegiatanku
+    kalender kalenderku rencana rencanaku
+    saya aku ku gue gw lihat tampilkan tunjukkan cek
+    hari ini besok lusa nanti malam pagi siang sore minggu depan untuk di pada yang
+    what what's whats is are am my me i do have show tell schedule agenda events event
+    calendar plans plan on for today tomorrow tonight the any anything this next week
+    """.split()
+)
 
 
 def _event_to_dict(ev) -> dict:
@@ -92,6 +106,9 @@ def _clean_title_query(value: str | None) -> str:
     text = re.sub(r"\bthe\s+\d{1,2}(?:st|nd|rd|th)\b", " ", text, flags=re.I)
     text = re.sub(r"\s+", " ", text).strip(".,;:-–—\"' ")
     text = re.sub(r"\s+\b(?:on|at|di|pada)\s*$", "", text, flags=re.I).strip()
+    tokens = re.findall(r"[\w']+", text.lower())
+    if tokens and all(token in _QUESTION_FILLER for token in tokens):
+        return ""
     return text
 
 
@@ -418,7 +435,7 @@ async def _handle_query(user: dict, parsed: dict, locale: str = "en") -> Assista
     if target_date is None:
         target_date = _today()
 
-    all_events = await data_access.list_events_window(
+    all_events = await data_access.list_occurrences(
         user["id"],
         target_date - timedelta(days=1),
         target_date,
@@ -523,7 +540,7 @@ async def _free_slots_for_day(
     requested_time: time,
     count: int = 5,
 ) -> list[dict]:
-    all_events = await data_access.list_events_window(
+    all_events = await data_access.list_occurrences(
         user_id,
         target_date - timedelta(days=1),
         target_date,
@@ -553,7 +570,7 @@ async def _handle_create(user: dict, parsed: dict, locale: str = "en") -> Assist
     # If the user did not name a clock time, or asked for a free slot, auto-place.
     needs_free = prefer_free or not time_explicit
 
-    all_events = await data_access.list_events_window(
+    all_events = await data_access.list_occurrences(
         user["id"],
         target_date - timedelta(days=1),
         target_date,

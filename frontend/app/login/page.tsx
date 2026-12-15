@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
@@ -17,6 +17,13 @@ import { ThemeToggle } from '@/components/theme-toggle';
 export default function LoginPage() {
   const router = useRouter();
   const { t } = useI18n();
+  const [confirmed, setConfirmed] = useState(false);
+
+  useEffect(() => {
+    // Supabase sends confirmed users back to /login?confirmed=1.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setConfirmed(new URLSearchParams(window.location.search).get('confirmed') === '1');
+  }, []);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -115,6 +122,11 @@ export default function LoginPage() {
           </div>
 
           <form onSubmit={handleLogin} className="space-y-5">
+            {confirmed && !error && (
+              <div role="status" className="p-3 text-sm text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/30 rounded-lg text-center">
+                {t('auth.confirmedBanner')}
+              </div>
+            )}
             {error && (
               <div className="p-3 text-sm text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/30 border border-red-100 dark:border-red-900 rounded-lg text-center">
                 {error}
@@ -163,6 +175,12 @@ export default function LoginPage() {
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
               </div>
+            </div>
+
+            <div className="-mt-2 text-right">
+              <Link href="/forgot-password" className="text-[13px] font-medium text-primary hover:underline">
+                {t('auth.forgotLink')}
+              </Link>
             </div>
 
             <Button 

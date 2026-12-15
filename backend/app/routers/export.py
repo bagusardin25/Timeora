@@ -22,7 +22,7 @@ MAX_ICS_BYTES = 1024 * 1024
 
 
 @router.get("/export/ics")
-async def export_ics(user: dict = Depends(get_current_user)):
+async def export_ics(user: dict = Depends(get_current_user), tz: str = Depends(user_timezone)):
     """Download all user events as an .ics file."""
     all_events = await data_access.list_events(user["id"])
 
@@ -33,7 +33,7 @@ async def export_ics(user: dict = Depends(get_current_user)):
         else:
             event_dicts.append(ev)
 
-    ics_content = generate_ics(event_dicts)
+    ics_content = generate_ics(event_dicts, tzid=tz)
 
     return Response(
         content=ics_content,

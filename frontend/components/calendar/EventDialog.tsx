@@ -13,7 +13,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { AlertTriangle, Bell, Clock, CalendarIcon, Flag, Link, Users, Sparkles, Bookmark, Tag } from "lucide-react";
+import { AlertTriangle, Bell, Clock, CalendarIcon, Flag, Link, Users, Sparkles, Bookmark, Tag, Video } from "lucide-react";
+import { newJitsiLink } from "@/lib/meetingLinks";
 import { motion, AnimatePresence } from "framer-motion";
 import { CATEGORY_OPTIONS, getCategoryConfig, inferCategoryFromTitle } from "@/lib/categories";
 import { getTemplates, saveTemplate, applyTemplate, type EventTemplate } from "@/lib/templates";
@@ -33,6 +34,10 @@ export type EventData = {
   duration_minutes: number;
   participants: string;
   recurrence_rule?: string | null;
+  /** Last date a recurring series occurs (inclusive); null = no end. */
+  recurrence_until?: string | null;
+  /** Set when the dialog was opened from one occurrence of a series. */
+  occurrence_date?: string | null;
   category?: string | null;
   description: string;
   location_url?: string | null;
@@ -133,6 +138,8 @@ export function EventDialog({
       duration_minutes: formData.duration_minutes || 60,
       participants: formData.participants || "",
       recurrence_rule: formData.recurrence_rule || null,
+      recurrence_until: formData.recurrence_rule ? formData.recurrence_until || null : null,
+      occurrence_date: formData.occurrence_date ?? null,
       category: formData.category || inferCategoryFromTitle(title) || null,
       description: formData.description || "",
       location_url: formData.location_url || null,
@@ -315,13 +322,29 @@ export function EventDialog({
               <Label htmlFor="locationUrl" className="flex items-center gap-1.5">
                 <Link className="size-4" /> {t("calendar.meetingLink")}
               </Label>
-              <Input
-                id="locationUrl"
-                type="url"
-                value={formData.location_url || ""}
-                onChange={(e) => setFormData({ ...formData, location_url: e.target.value || null })}
-                placeholder="https://zoom.us/j/..."
-              />
+              <div className="flex gap-2">
+                <Input
+                  id="locationUrl"
+                  type="url"
+                  value={formData.location_url || ""}
+                  onChange={(e) => setFormData({ ...formData, location_url: e.target.value || null })}
+                  placeholder="https://zoom.us/j/..."
+                />
+                {!formData.location_url ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="shrink-0"
+                    onClick={() => setFormData({ ...formData, location_url: newJitsiLink() })}
+                  >
+                    <Video className="mr-1.5 size-4" />
+                    {t("calendar.addVideoCall")}
+                  </Button>
+                ) : null}
+              </div>
+              {formData.location_url?.startsWith("https://meet.jit.si/") ? (
+                <p className="text-[11px] text-zinc-500">{t("calendar.videoCallHint")}</p>
+              ) : null}
             </div>
             
             <div className="grid gap-2">
@@ -359,6 +382,22 @@ export function EventDialog({
                 <option value="weekly">{t("calendar.recurrenceWeekly")}</option>
                 <option value="monthly">{t("calendar.recurrenceMonthly")}</option>
               </select>
+              {formData.recurrence_rule ? (
+                <div className="grid gap-1.5 pt-1">
+                  <Label htmlFor="recurrence-until" className="text-zinc-600 dark:text-zinc-400">
+                    {t("recurring.endsOn")}
+                  </Label>
+                  <Input
+                    id="recurrence-until"
+                    type="date"
+                    min={formData.date}
+                    value={formData.recurrence_until || ""}
+                    onChange={(e) => setFormData({ ...formData, recurrence_until: e.target.value || null })}
+                    aria-describedby="recurrence-until-hint"
+                  />
+                  <p id="recurrence-until-hint" className="text-[11px] text-zinc-500">{t("recurring.endsOnHint")}</p>
+                </div>
+              ) : null}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

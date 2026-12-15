@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 
-const PUBLIC_PATHS = new Set(["/", "/login", "/register", "/privacy", "/terms"]);
+const PUBLIC_PATHS = new Set(["/", "/login", "/register", "/privacy", "/terms", "/forgot-password", "/reset-password"]);
 
 export function AuthSessionWatcher() {
   const router = useRouter();

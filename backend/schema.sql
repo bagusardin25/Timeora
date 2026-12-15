@@ -29,6 +29,8 @@ CREATE TABLE IF NOT EXISTS events (
     duration_minutes  INTEGER NOT NULL CHECK (duration_minutes >= 5 AND duration_minutes <= 1440),
     participants      TEXT DEFAULT '',
     recurrence_rule   TEXT DEFAULT NULL,
+    recurrence_until  DATE DEFAULT NULL,
+    recurrence_exdates DATE[] NOT NULL DEFAULT '{}',
     category          TEXT DEFAULT NULL,
     description       TEXT NOT NULL DEFAULT '',
     location_url      TEXT DEFAULT NULL,
@@ -113,3 +115,37 @@ CREATE TRIGGER events_updated_at
     BEFORE UPDATE ON events
     FOR EACH ROW
     EXECUTE FUNCTION update_updated_at();
+
+-- Account-level preferences (synced across devices).
+CREATE TABLE IF NOT EXISTS user_preferences (
+    user_id           UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    timezone          TEXT,
+    locale            TEXT,
+    default_duration  INTEGER,
+    work_start        TIME,
+    work_end          TIME,
+    email_reminders   BOOLEAN DEFAULT NULL,
+    updated_at        TIMESTAMPTZ DEFAULT NOW()
+);
+ALTER TABLE user_preferences ENABLE ROW LEVEL SECURITY;
+
+-- Email reminders sent (primary key = de-duplication across replicas).
+CREATE TABLE IF NOT EXISTS reminder_deliveries (
+    event_id         UUID NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+    occurrence_date  DATE NOT NULL,
+    fire_at          TIMESTAMPTZ NOT NULL,
+    user_id          UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at       TIMESTAMPTZ DEFAULT NOW(),
+    PRIMARY KEY (event_id, occurrence_date, fire_at)
+);
+
+CREATE INDEX IF NOT EXISTS idx_events_reminder_scan
+    ON events (date)
+    WHERE reminder_minutes IS NOT NULL AND deleted_at IS NULL;
+
+-- Private calendar subscription links (one per account).
+CREATE TABLE IF NOT EXISTS calendar_feeds (
+    user_id     UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    token       TEXT NOT NULL UNIQUE,
+    created_at  TIMESTAMPTZ DEFAULT NOW()
+);

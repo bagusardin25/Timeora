@@ -106,3 +106,31 @@ async def send_event_email(
             "failed",
             str(exc),
         )
+
+
+def resend_configured() -> bool:
+    return bool(settings.INTEGRATION_RESEND_API_KEY and settings.INTEGRATION_RESEND_FROM_EMAIL)
+
+
+async def send_plain_email(to: str, subject: str, html_body: str) -> bool:
+    """Send one transactional email to the account owner. True on success."""
+    if not resend_configured():
+        return False
+    try:
+        async with httpx.AsyncClient(timeout=15) as client:
+            response = await client.post(
+                "https://api.resend.com/emails",
+                json={
+                    "from": settings.INTEGRATION_RESEND_FROM_EMAIL,
+                    "to": [to],
+                    "subject": subject,
+                    "html": html_body,
+                },
+                headers={
+                    "Authorization": f"Bearer {settings.INTEGRATION_RESEND_API_KEY}",
+                    "Content-Type": "application/json",
+                },
+            )
+    except httpx.HTTPError:
+        return False
+    return response.status_code in (200, 201)
