@@ -1,9 +1,10 @@
 import json
-from datetime import date, time
+from datetime import date, time, timedelta
 
 from fastapi import HTTPException
 
 from app.core import conflicts as conflicts_engine
+from app.core.recurrence import occurrences_between
 from app.database import ensure_pool
 from app.models import (
     AlternativeSlot,
@@ -144,6 +145,8 @@ def _row_to_event(row) -> EventResponse:
         tags=string_list(row.get("tags")),
         reminder_minutes=row.get("reminder_minutes"),
         external_ids=json_object(row.get("external_ids")),
+        recurrence_until=row.get("recurrence_until"),
+        recurrence_exdates=list(row.get("recurrence_exdates") or []),
         sync_status=row.get("sync_status") or "not_synced",
         last_synced_at=row.get("last_synced_at"),
     )
@@ -183,7 +186,11 @@ async def _conflict_detail(
     duration_minutes: int,
     exclude_id: str | None = None,
 ) -> tuple[str, list[AlternativeSlot]] | None:
-    event_dicts = await _events_as_dicts(user_id)
+    # Recurring series only exist on their anchor date in storage: expand them
+    # around the target day so a weekly standup blocks its slot every week.
+    event_dicts = occurrences_between(
+        await _events_as_dicts(user_id), event_date - timedelta(days=1), event_date + timedelta(days=1)
+    )
     hits = conflicts_engine.check_conflicts(
         event_dicts,
         event_date,
@@ -348,16 +355,20 @@ async def create_event(user_id: str, body: EventCreate) -> EventResponse:
     pool = await ensure_pool()
     if pool is not None:
         async with pool.acquire() as conn:
+            extra_columns, extra_values = "", []
+            if body.recurrence_until is not None:
+                extra_columns, extra_values = ", recurrence_until", [body.recurrence_until]
+            placeholders = ", ".join(f"${i}" for i in range(1, 15 + len(extra_values)))
             row = await conn.fetchrow(
-                """
+                f"""
                 INSERT INTO events (
                     user_id, title, date, start_time, duration_minutes,
                     participants, recurrence_rule, category, description,
-                    location_url, priority, tags, reminder_minutes, external_ids
+                    location_url, priority, tags, reminder_minutes, external_ids{extra_columns}
                 )
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+                VALUES ({placeholders})
                 RETURNING *
-                """,
+                """,  # noqa: S608 - column names are constants
                 user_id,
                 body.title,
                 body.date,
@@ -372,6 +383,7 @@ async def create_event(user_id: str, body: EventCreate) -> EventResponse:
                 body.tags,
                 body.reminder_minutes,
                 json.dumps(body.external_ids),
+                *extra_values,
             )
             return _row_to_event(row)
     return await supabase_store.create_event(user_id, body)
@@ -493,3 +505,36 @@ async def check_conflict(
         return False, None, []
     title, alts = detail
     return True, title, alts
+
+
+
+async def set_recurrence_exdates(event_id: str, user_id: str, exdates: list[date]) -> EventResponse:
+    """Replace the skipped-occurrence dates of a recurring series."""
+    ordered = sorted(set(exdates))
+    if _use_supabase_rest():
+        return await supabase_store.set_recurrence_exdates(event_id, user_id, ordered)
+    pool = await ensure_pool()
+    if pool is None:
+        raise HTTPException(status_code=503, detail="Database not connected")
+    row = await pool.fetchrow(
+        "UPDATE events SET recurrence_exdates = $1::date[], updated_at = NOW() "
+        "WHERE id = $2 AND user_id = $3 AND deleted_at IS NULL RETURNING *",
+        ordered,
+        event_id,
+        user_id,
+    )
+    if row is None:
+        raise HTTPException(status_code=404, detail="Event not found")
+    return _row_to_event(row)
+
+
+async def list_occurrences(user_id: str, start: date, end: date) -> list[dict]:
+    """Events between start and end with recurring series expanded.
+
+    Occurrences carry ``<series>_<date>`` ids and a ``series_id`` so callers
+    (the assistant) can act on one occurrence instead of the whole series.
+    """
+    events = await list_events_for_calendar(user_id, start, end)
+    return occurrences_between(
+        [e.model_dump(mode="json") for e in events], start, end, instance_ids=True
+    )

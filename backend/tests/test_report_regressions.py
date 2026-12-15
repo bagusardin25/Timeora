@@ -377,9 +377,9 @@ class TestSupabaseStoreReportRegressions(unittest.IsolatedAsyncioTestCase):
             ),
             patch.object(
                 supabase_store,
-                "list_events_window",
+                "list_events_for_calendar",
                 AsyncMock(return_value=[]),
-            ) as list_events_window,
+            ) as list_events_for_calendar,
             patch.object(
                 supabase_store,
                 "_request",
@@ -389,7 +389,8 @@ class TestSupabaseStoreReportRegressions(unittest.IsolatedAsyncioTestCase):
             created = await supabase_store.create_event("user-1", body)
 
         self.assertEqual(created.id, "created")
-        list_events_window.assert_awaited_once_with(
+        # Windowed (plus recurring series that started earlier), never full history.
+        list_events_for_calendar.assert_awaited_once_with(
             "user-1",
             date(2026, 8, 14),
             date(2026, 8, 16),

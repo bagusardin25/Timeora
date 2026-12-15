@@ -124,6 +124,7 @@ class EventCreate(BaseModel):
     tags: list[str] = Field(default_factory=list, max_length=20)
     reminder_minutes: int | None = Field(None, ge=0, le=10080)
     external_ids: dict[str, str] = Field(default_factory=dict)
+    recurrence_until: Date | None = None
 
     _external_ids = field_validator("external_ids")(_bounded_external_ids)
     _title = field_validator("title")(_normalize_title)
@@ -145,6 +146,7 @@ class EventUpdate(BaseModel):
     priority: Literal["low", "normal", "important"] | None = None
     tags: list[str] | None = Field(None, max_length=20)
     reminder_minutes: int | None = Field(None, ge=0, le=10080)
+    recurrence_until: Date | None = None
 
     _title = field_validator("title")(_normalize_title)
     _location_url = field_validator("location_url")(_validate_location_url)
@@ -168,6 +170,8 @@ class EventResponse(BaseModel):
     tags: list[str] = Field(default_factory=list)
     reminder_minutes: int | None = None
     external_ids: dict[str, str] = Field(default_factory=dict)
+    recurrence_until: Date | None = None
+    recurrence_exdates: list[Date] = Field(default_factory=list)
     sync_status: str = "not_synced"
     last_synced_at: DateTime | None = None
 

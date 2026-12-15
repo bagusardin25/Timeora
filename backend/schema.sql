@@ -29,6 +29,8 @@ CREATE TABLE IF NOT EXISTS events (
     duration_minutes  INTEGER NOT NULL CHECK (duration_minutes >= 5 AND duration_minutes <= 1440),
     participants      TEXT DEFAULT '',
     recurrence_rule   TEXT DEFAULT NULL,
+    recurrence_until  DATE DEFAULT NULL,
+    recurrence_exdates DATE[] NOT NULL DEFAULT '{}',
     category          TEXT DEFAULT NULL,
     description       TEXT NOT NULL DEFAULT '',
     location_url      TEXT DEFAULT NULL,

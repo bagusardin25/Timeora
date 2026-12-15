@@ -5,6 +5,7 @@ import httpx
 from fastapi import HTTPException, status
 
 from app.core import conflicts as conflicts_engine
+from app.core.recurrence import occurrences_between
 from app.config import settings
 from app.http_client import supabase_client
 from app.models import (
@@ -115,6 +116,8 @@ def _row_to_event(row: dict) -> EventResponse:
         tags=string_list(row.get("tags")),
         reminder_minutes=row.get("reminder_minutes"),
         external_ids=json_object(row.get("external_ids")),
+        recurrence_until=row.get("recurrence_until"),
+        recurrence_exdates=list(row.get("recurrence_exdates") or []),
         sync_status=row.get("sync_status") or "not_synced",
         last_synced_at=row.get("last_synced_at"),
     )
@@ -124,6 +127,8 @@ def _serialize_event_payload(data: dict) -> dict:
     payload = dict(data)
     if "date" in payload and hasattr(payload["date"], "isoformat"):
         payload["date"] = payload["date"].isoformat()
+    if payload.get("recurrence_until") is not None and hasattr(payload["recurrence_until"], "isoformat"):
+        payload["recurrence_until"] = payload["recurrence_until"].isoformat()
     if "start_time" in payload and hasattr(payload["start_time"], "isoformat"):
         payload["start_time"] = payload["start_time"].isoformat()
     return payload
@@ -331,11 +336,11 @@ async def _events_for_conflict_check(
     user_id: str,
     event_date: date,
 ) -> list[EventResponse]:
-    return await list_events_window(
-        user_id,
-        event_date - timedelta(days=1),
-        event_date + timedelta(days=1),
-    )
+    """Events around event_date with recurring series expanded to occurrences."""
+    window_start, window_end = event_date - timedelta(days=1), event_date + timedelta(days=1)
+    events = await list_events_for_calendar(user_id, window_start, window_end)
+    dicts = occurrences_between(_events_as_dicts(events), window_start, window_end)
+    return [EventResponse(**d) for d in dicts]
 
 
 def _find_conflict_in_events(
@@ -432,6 +437,8 @@ async def create_event(user_id: str, body: EventCreate) -> EventResponse:
             "tags": body.tags,
             "reminder_minutes": body.reminder_minutes,
             "external_ids": body.external_ids,
+            # Only sent when set, so a database without the column still works.
+            **({"recurrence_until": body.recurrence_until.isoformat()} if body.recurrence_until else {}),
         }
     )
     url = f"{_base()}/events"
@@ -556,3 +563,21 @@ async def check_conflict(
         duration_minutes,
     )
     return True, conflict["title"], alts
+
+
+
+async def set_recurrence_exdates(event_id: str, user_id: str, exdates: list[date]) -> EventResponse:
+    resp = await _request(
+        "patch",
+        f"{_base()}/events",
+        params={"id": f"eq.{event_id}", "user_id": f"eq.{user_id}", "deleted_at": "is.null"},
+        json={"recurrence_exdates": [d.isoformat() for d in exdates]},
+        headers={**_HEADERS(), "Prefer": "return=representation"},
+    )
+    if resp.status_code != 200:
+        print(f"[supabase_store] set exdates failed: HTTP {resp.status_code} {resp.text[:200]}")
+        raise HTTPException(status_code=502, detail="Failed to update event")
+    rows = resp.json()
+    if not rows:
+        raise HTTPException(status_code=404, detail="Event not found")
+    return _row_to_event(rows[0])

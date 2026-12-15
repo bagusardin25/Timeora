@@ -4,7 +4,7 @@ Weekly analytics endpoint and actionable insight apply routes.
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
@@ -12,6 +12,7 @@ from app.auth import get_current_user
 from app import data_access
 from app.core.analytics import plan_block_focus_time, plan_spread_load, weekly_summary
 from app.core.availability import availability_heatmap
+from app.core.recurrence import occurrences_between
 from app.integrations.events import schedule_event_notification
 from app.user_time import default_timezone, today_in, user_timezone
 from app.models import (
@@ -23,6 +24,13 @@ from app.models import (
 )
 
 router = APIRouter()
+
+
+def _week_occurrences(events, reference: date) -> list[dict]:
+    """Stored events plus recurring occurrences around the reference week."""
+    dicts = _events_as_dicts(events)
+    monday = reference - timedelta(days=reference.weekday())
+    return occurrences_between(dicts, monday - timedelta(days=7), monday + timedelta(days=14))
 
 
 def _events_as_dicts(events) -> list[dict]:
@@ -71,7 +79,7 @@ async def get_weekly_insights(
     """Return weekly analytics for the authenticated user."""
     reference = _reference_date(ref_date, tz)
     all_events = await data_access.list_events(user["id"])
-    result = weekly_summary(_events_as_dicts(all_events), reference_date=reference)
+    result = weekly_summary(_week_occurrences(all_events, reference), reference_date=reference)
     return WeeklyInsight(**result)
 
 
@@ -85,7 +93,7 @@ async def get_availability_heatmap(
     reference = _reference_date(ref_date, tz)
     all_events = await data_access.list_events(user["id"])
     result = availability_heatmap(
-        _events_as_dicts(all_events),
+        _week_occurrences(all_events, reference),
         reference_date=reference,
         hours=await _working_hours(user["id"]),
     )
@@ -101,7 +109,7 @@ async def apply_block_focus(
     """Create a 2-hour focus block on the lightest weekday."""
     reference = _reference_date(ref_date, tz)
     all_events = await data_access.list_events(user["id"])
-    event_dicts = _events_as_dicts(all_events)
+    event_dicts = _week_occurrences(all_events, reference)
 
     plan = plan_block_focus_time(event_dicts, reference_date=reference)
     created = await data_access.create_event(
@@ -131,7 +139,7 @@ async def apply_spread_load(
     """Move the shortest event from the heaviest weekday to the lightest."""
     reference = _reference_date(ref_date, tz)
     all_events = await data_access.list_events(user["id"])
-    event_dicts = _events_as_dicts(all_events)
+    event_dicts = _week_occurrences(all_events, reference)
 
     plan = plan_spread_load(event_dicts, reference_date=reference)
     updated = await data_access.update_event(
