@@ -1,0 +1,11 @@
+{
+  "$schema": "anna-executas-lock/v1",
+  "host": "https://anna.partners",
+  "executas": {
+    "timeora-scheduler": {
+      "tool_id": "tool-timeora-timeora-scheduler-bhq2fwv7",
+      "path": "executas/timeora-scheduler",
+      "source": "working"
+    }
+  }
+}
