@@ -12,6 +12,7 @@ from app.auth import get_current_user
 from app import data_access
 from app.core.analytics import plan_block_focus_time, plan_spread_load, weekly_summary
 from app.core.availability import availability_heatmap
+from app.integrations.events import schedule_event_notification
 from app.user_time import default_timezone, today_in, user_timezone
 from app.models import (
     AvailabilityHeatmap,
@@ -94,6 +95,7 @@ async def apply_block_focus(
             participants="",
         ),
     )
+    schedule_event_notification(user["id"], "event.created", created.model_dump(mode="json"))
     return InsightActionResponse(
         action_type="block_focus_time",
         message=f"Focus block added on {plan['day']} at {plan['start_time'].strftime('%H:%M')}.",
@@ -118,6 +120,7 @@ async def apply_spread_load(
         user["id"],
         EventUpdate(date=plan["date"], start_time=plan["start_time"]),
     )
+    schedule_event_notification(user["id"], "event.updated", updated.model_dump(mode="json"))
     return InsightActionResponse(
         action_type="spread_load",
         message=(

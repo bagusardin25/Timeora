@@ -7,6 +7,7 @@ from pydantic import ValidationError
 
 from app import data_access
 from app.event_ids import base_event_id
+from app.integrations.events import schedule_event_notification
 from app.models import AssistantRequest, EventCreate, EventUpdate
 
 
@@ -63,17 +64,23 @@ async def execute_calendar_tool(user_id: str, body: AssistantRequest):
             event_data = EventCreate.model_validate(_event_create_payload(body.event_data))
         except ValidationError as exc:
             raise _validation_error(exc) from exc
-        return "create", await data_access.create_event(
-            user_id,
-            event_data,
-        )
+        created = await data_access.create_event(user_id, event_data)
+        schedule_event_notification(user_id, "event.created", created.model_dump(mode="json"))
+        return "create", created
 
     if not body.event_id:
         raise HTTPException(status_code=400, detail="event_id is required for this action")
     event_id = base_event_id(body.event_id)
 
     if action in {"cancel", "delete"}:
+        try:
+            # Best effort: the payload only enriches the notification; the
+            # delete below still reports a missing event or a real DB error.
+            deleted_payload = (await data_access.get_event(event_id, user_id)).model_dump(mode="json")
+        except Exception:  # noqa: BLE001
+            deleted_payload = {"id": event_id}
         await data_access.delete_event(event_id, user_id)
+        schedule_event_notification(user_id, "event.deleted", deleted_payload)
         return "cancel", {"event_id": event_id, "deleted": True}
 
     if action == "reschedule":
@@ -89,6 +96,7 @@ async def execute_calendar_tool(user_id: str, body: AssistantRequest):
             user_id,
             EventUpdate(date=new_date, start_time=new_time),
         )
+        schedule_event_notification(user_id, "event.updated", updated.model_dump(mode="json"))
         return "reschedule", updated
 
     if action in {"edit", "update"}:
@@ -103,6 +111,7 @@ async def execute_calendar_tool(user_id: str, body: AssistantRequest):
             user_id,
             event_data,
         )
+        schedule_event_notification(user_id, "event.updated", updated.model_dump(mode="json"))
         return "update", updated
 
     raise HTTPException(status_code=400, detail=f"Unknown action: {action}")
