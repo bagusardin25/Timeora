@@ -207,6 +207,46 @@ async def save_preferences(user_id: str, prefs: dict) -> None:
         raise HTTPException(status_code=502, detail="Failed to save preferences")
 
 
+async def get_feed_token(user_id: str) -> str | None:
+    resp = await _request(
+        "get", f"{_base()}/calendar_feeds", params={"user_id": f"eq.{user_id}", "select": "token"}, headers=_HEADERS()
+    )
+    if resp.status_code != 200:
+        raise HTTPException(status_code=502, detail="Failed to load calendar feed")
+    rows = resp.json()
+    return rows[0]["token"] if rows else None
+
+
+async def set_feed_token(user_id: str, token: str) -> None:
+    headers = {**_HEADERS(), "Prefer": "resolution=merge-duplicates,return=minimal"}
+    resp = await _request(
+        "post",
+        f"{_base()}/calendar_feeds",
+        json={"user_id": user_id, "token": token, "created_at": datetime.utcnow().isoformat() + "Z"},
+        headers=headers,
+    )
+    if resp.status_code not in (200, 201, 204):
+        raise HTTPException(status_code=502, detail="Failed to save calendar feed")
+
+
+async def delete_feed(user_id: str) -> None:
+    resp = await _request(
+        "delete", f"{_base()}/calendar_feeds", params={"user_id": f"eq.{user_id}"}, headers=_HEADERS()
+    )
+    if resp.status_code not in (200, 204):
+        raise HTTPException(status_code=502, detail="Failed to delete calendar feed")
+
+
+async def user_for_feed_token(token: str) -> str | None:
+    resp = await _request(
+        "get", f"{_base()}/calendar_feeds", params={"token": f"eq.{token}", "select": "user_id"}, headers=_HEADERS()
+    )
+    if resp.status_code != 200:
+        raise HTTPException(status_code=502, detail="Failed to load calendar feed")
+    rows = resp.json()
+    return str(rows[0]["user_id"]) if rows else None
+
+
 async def reminder_candidates(start_date: date, end_date: date, limit: int) -> list[dict]:
     lo, hi = start_date.isoformat(), end_date.isoformat()
     params = [

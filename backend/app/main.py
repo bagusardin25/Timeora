@@ -14,6 +14,7 @@ from app.routers import (
     auth,
     events,
     export,
+    feeds,
     health,
     integrations,
     internal,
@@ -92,6 +93,7 @@ app.include_router(analytics.router, prefix="/api", tags=["analytics"])
 app.include_router(export.router, prefix="/api", tags=["export"])
 app.include_router(integrations.router, prefix="/api", tags=["integrations"])
 app.include_router(me.router, prefix="/api", tags=["me"])
+app.include_router(feeds.router, prefix="/api", tags=["feeds"])
 app.include_router(internal.router)
 
 

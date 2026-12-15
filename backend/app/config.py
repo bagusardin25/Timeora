@@ -52,6 +52,11 @@ class Settings(BaseSettings):
     REMINDERS_CRON_SECRET: str = ""
     REMINDERS_BATCH_LIMIT: int = 5000
 
+    # Public base URL of this API, used for calendar subscription links
+    # (e.g. https://api.example.com). Blank: derived from the request.
+    PUBLIC_API_URL: str = ""
+    FEED_REQUESTS_PER_HOUR: int = 120
+
     # Abuse limits (in-process; see app/rate_limit.py).
     RATE_LIMIT_ENABLED: bool = True
     MAX_REQUEST_BYTES: int = 1024 * 1024
