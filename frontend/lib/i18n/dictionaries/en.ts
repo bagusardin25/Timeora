@@ -229,8 +229,9 @@ export const en = {
     exportOk: "Data exported successfully!",
     exportFail: "Export failed. Please try again.",
     deleteAccount: "Delete account",
-    deleteConfirm: "Are you sure you want to delete your account? This action cannot be undone.",
-    deleteSimulated: "Account deletion simulated. You have been logged out.",
+    deleteConfirm: "Delete your account and all of its events, integrations and webhooks? This cannot be undone.",
+    deleteDone: "Your account and all of its data have been deleted.",
+    deleteFailed: "Could not delete your account. Please try again.",
   },
   insights: {
     title: "Weekly Insights",

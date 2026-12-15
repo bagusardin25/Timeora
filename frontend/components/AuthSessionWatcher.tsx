@@ -18,8 +18,20 @@ export function AuthSessionWatcher() {
       }
     };
 
+    // Another tab signed out (or cleared storage): follow it here too.
+    const handleStorage = (event: StorageEvent) => {
+      const signedOut = event.key === null || (event.key === "token" && event.newValue === null);
+      if (signedOut && !localStorage.getItem("token")) {
+        handleAuthExpired();
+      }
+    };
+
     window.addEventListener("timeora:auth-expired", handleAuthExpired);
-    return () => window.removeEventListener("timeora:auth-expired", handleAuthExpired);
+    window.addEventListener("storage", handleStorage);
+    return () => {
+      window.removeEventListener("timeora:auth-expired", handleAuthExpired);
+      window.removeEventListener("storage", handleStorage);
+    };
   }, [router, pathname]);
 
   return null;

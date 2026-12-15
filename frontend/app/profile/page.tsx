@@ -13,7 +13,7 @@ import {
   savePreferences,
   type UserPreferences,
 } from "@/lib/preferences";
-import { exportIcs } from "@/lib/api";
+import { deleteAccount, exportIcs } from "@/lib/api";
 import { getTokenEmail } from "@/lib/session";
 import { LanguageToggle } from "@/components/language-toggle";
 import { useI18n } from "@/components/i18n-provider";
@@ -82,7 +82,8 @@ export default function ProfilePage() {
         a.click();
       } finally {
         a.remove();
-        URL.revokeObjectURL(url);
+        // Revoking synchronously can cancel the download in Safari.
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       }
       setMessage(t("profilePage.exportOk"));
     } catch {
@@ -90,15 +91,23 @@ export default function ProfilePage() {
     }
   };
 
-  const handleDeleteAccount = () => {
+  const handleDeleteAccount = async () => {
     if (!confirm(t("profilePage.deleteConfirm"))) {
       return;
     }
-    // Placeholder - in real app would call backend
-    localStorage.removeItem("token");
-    localStorage.removeItem("refresh_token");
+    try {
+      // Server-side erasure of every event, integration, webhook and the login itself.
+      await deleteAccount();
+    } catch (error: unknown) {
+      console.error("Account deletion failed", error);
+      setMessage(error instanceof Error && error.message ? error.message : t("profilePage.deleteFailed"));
+      return;
+    }
+    // Local-only data that belonged to this account.
     localStorage.removeItem("timeora_preferences");
-    alert(t("profilePage.deleteSimulated"));
+    localStorage.removeItem("timeora_templates");
+    localStorage.removeItem("timeora_category_presets");
+    alert(t("profilePage.deleteDone"));
     router.push("/");
   };
 

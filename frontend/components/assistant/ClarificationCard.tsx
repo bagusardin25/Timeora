@@ -11,7 +11,7 @@ type Clarification = NonNullable<AssistantResult["clarification"]>;
 function formatChoiceMeta(choice: Clarification["choices"][number]): string | null {
   const parts: string[] = [];
   if (choice.date) parts.push(choice.date);
-  if (choice.start_time) parts.push(choice.start_time.slice(0, 5));
+  if (choice.start_time) parts.push(String(choice.start_time).slice(0, 5));
   return parts.length > 0 ? parts.join(" · ") : null;
 }
 
@@ -36,7 +36,7 @@ export function ClarificationCard({
   // Only render selectable choices here to avoid a double "Which one?" heading.
   return (
     <div className="flex flex-col gap-2 rounded-xl border border-border bg-background/60 p-3">
-      {clarification.choices.map((choice) => {
+      {(Array.isArray(clarification.choices) ? clarification.choices : []).map((choice) => {
         const meta = formatChoiceMeta(choice);
         const isSelected = selectedId === choice.id;
         return (

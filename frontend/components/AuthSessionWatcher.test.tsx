@@ -24,4 +24,25 @@ describe("AuthSessionWatcher", () => {
     expect(localStorage.getItem("token")).toBeNull();
     expect(localStorage.getItem("refresh_token")).toBeNull();
   });
+
+  it("follows a sign-out that happened in another tab", () => {
+    router.replace.mockClear();
+    localStorage.clear();
+    render(<AuthSessionWatcher />);
+
+    // Another tab removed the token; this tab only sees the storage event.
+    window.dispatchEvent(new StorageEvent("storage", { key: "token", oldValue: "t", newValue: null }));
+
+    expect(router.replace).toHaveBeenCalledWith("/login");
+  });
+
+  it("ignores unrelated storage changes", () => {
+    router.replace.mockClear();
+    localStorage.setItem("token", "live");
+    render(<AuthSessionWatcher />);
+
+    window.dispatchEvent(new StorageEvent("storage", { key: "timeora_preferences", newValue: "{}" }));
+
+    expect(router.replace).not.toHaveBeenCalled();
+  });
 });

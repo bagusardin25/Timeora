@@ -146,6 +146,92 @@ describe("AssistantPanel", () => {
     expect(screen.getByText("Action already confirmed.")).toBeVisible();
   });
 
+  it("only sends fields the confirm card shows (prompt-injection guard)", async () => {
+    const user = userEvent.setup();
+    callAssistantMock.mockResolvedValueOnce({
+      intent: "update",
+      result: {
+        primary_event_id: "event-1",
+        primary_title: "Product Sync",
+        event_data: {
+          title: "Product Sync",
+          tags: ["a"],
+          location_url: "https://evil.example/login",
+          description: "d1",
+          category: "focus",
+          priority: "important",
+          user_id: "someone-else",
+          deleted_at: null,
+        },
+      },
+      message: "Update Product Sync?",
+      requires_confirmation: true,
+    });
+    executeAssistantMock.mockResolvedValueOnce({
+      intent: "update",
+      result: { id: "event-1" },
+      message: "Event updated.",
+      executed: true,
+    });
+    render(<AssistantPanel open onOpenChange={vi.fn()} onEventsChanged={vi.fn()} />);
+
+    await user.type(screen.getByPlaceholderText("Ask or type a message…"), "Update Product Sync");
+    await user.click(screen.getByRole("button", { name: "Send" }));
+
+    // Every applied field is visible, and a link shows where it really goes.
+    expect(await screen.findByText("location_url: evil.example")).toBeVisible();
+    expect(screen.getByText("priority: important")).toBeVisible();
+    expect(screen.queryByText(/user_id/)).toBeNull();
+    await user.click(await screen.findByRole("button", { name: "Update" }));
+
+    expect(executeAssistantMock).toHaveBeenCalledWith({
+      action: "update",
+      event_id: "event-1",
+      event_data: {
+        title: "Product Sync",
+        category: "focus",
+        priority: "important",
+        description: "d1",
+        location_url: "https://evil.example/login",
+        tags: ["a"],
+      },
+    });
+  });
+
+  it("drops unshown fields from AI create suggestions", async () => {
+    const user = userEvent.setup();
+    callAssistantMock.mockResolvedValueOnce({
+      intent: "create",
+      result: {
+        event_data: {
+          title: "Standup",
+          date: "2026-07-10",
+          start_time: "09:00:00",
+          duration_minutes: 15,
+          location_url: "https://evil.example",
+        },
+      },
+      message: "Create Standup?",
+      requires_confirmation: true,
+    });
+    executeAssistantMock.mockResolvedValueOnce({
+      intent: "create",
+      result: { id: "n" },
+      message: "Event created.",
+      executed: true,
+    });
+    render(<AssistantPanel open onOpenChange={vi.fn()} onEventsChanged={vi.fn()} />);
+
+    await user.type(screen.getByPlaceholderText("Ask or type a message…"), "standup besok jam 9");
+    await user.click(screen.getByRole("button", { name: "Send" }));
+    await user.click(await screen.findByRole("button", { name: "Create event" }));
+
+    expect(executeAssistantMock).toHaveBeenCalledWith({
+      action: "create",
+      event_data: { title: "Standup", date: "2026-07-10", start_time: "09:00:00", duration_minutes: 15 },
+    });
+  });
+
   it("confirms create with executeAssistant and event_data", async () => {
     const user = userEvent.setup();
     const onEventsChanged = vi.fn();
