@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { EventInput } from "@fullcalendar/core";
 import { Bell, BellOff, X } from "lucide-react";
 
@@ -14,6 +14,28 @@ import {
   type ReminderPermissionState,
 } from "@/lib/reminders";
 import { useI18n } from "@/components/i18n-provider";
+
+/** Re-render when the user changes the site's notification setting in browser UI. */
+function subscribePermission(onChange: () => void): () => void {
+  let status: PermissionStatus | null = null;
+  let cancelled = false;
+  navigator.permissions
+    ?.query({ name: "notifications" as PermissionName })
+    .then((result) => {
+      if (cancelled) return;
+      status = result;
+      result.addEventListener("change", onChange);
+    })
+    .catch(() => undefined);
+  return () => {
+    cancelled = true;
+    status?.removeEventListener("change", onChange);
+  };
+}
+
+function serverPermission(): ReminderPermissionState {
+  return "default";
+}
 
 function readPermission(): ReminderPermissionState {
   if (typeof Notification === "undefined") return "unsupported";
@@ -60,11 +82,12 @@ function toReminderEvent(event: EventInput): ReminderEvent | null {
 
 export function NotificationCenter({ events }: { events: EventInput[] }) {
   const { t } = useI18n();
-  // Start from a stable "default" on both the server and the first client
-  // render, then read the real Notification.permission after mount. Reading it
-  // during the initial render made the hydrated client text ("blocked") diverge
-  // from the server HTML ("optional"), tripping a hydration mismatch.
-  const [permission, setPermission] = useState<ReminderPermissionState>("default");
+  // The server snapshot is a stable "default", so hydration matches the server
+  // HTML; React then switches to the real Notification.permission on the
+  // client. (Reading it during the first render caused a hydration mismatch.)
+  const livePermission = useSyncExternalStore(subscribePermission, readPermission, serverPermission);
+  const [requestedPermission, setRequestedPermission] = useState<ReminderPermissionState | null>(null);
+  const permission = requestedPermission ?? livePermission;
   const [fallbacks, setFallbacks] = useState<ReminderDelivery[]>([]);
   const schedulerRef = useRef<ReturnType<typeof createReminderScheduler> | null>(null);
 
@@ -72,11 +95,6 @@ export function NotificationCenter({ events }: { events: EventInput[] }) {
     () => events.map(toReminderEvent).filter((event): event is ReminderEvent => event !== null),
     [events],
   );
-
-  // Client-only: reconcile to the actual Notification.permission after mount.
-  useEffect(() => {
-    setPermission(readPermission());
-  }, []);
 
   useEffect(() => {
     schedulerRef.current = createReminderScheduler({
@@ -97,7 +115,7 @@ export function NotificationCenter({ events }: { events: EventInput[] }) {
 
   const handleEnableNotifications = async () => {
     const nextPermission = await requestReminderPermission();
-    setPermission(nextPermission);
+    setRequestedPermission(nextPermission);
     schedulerRef.current?.schedule(reminderEvents);
   };
 
