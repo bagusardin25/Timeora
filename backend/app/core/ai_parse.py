@@ -79,7 +79,7 @@ def extract_json_object(text: str) -> dict[str, Any]:
         if isinstance(data, dict):
             return data
 
-    raise ValueError(f"Could not extract valid JSON from AI response: {payload[:300]}")
+    raise ValueError("Could not extract valid JSON from AI response")
 
 
 _TITLE_FLUFF_RE = re.compile(
@@ -439,14 +439,13 @@ async def parse_event_with_ai(text: str, *, today: date | None = None) -> dict[s
     for name, provider in _provider_chain():
         try:
             raw = await provider(system_message, clean)
-            print(f"[ai] {name} event parse: {raw}")
+            print(f"[ai] {name} event parse ok")
             return normalize_event_parse(raw, today=today, original_text=clean, source="ai")
         except httpx.HTTPStatusError as exc:
-            body = exc.response.text[:300] if exc.response.text else "no body"
-            errors.append(f"{name} HTTP {exc.response.status_code}: {body}")
+            errors.append(f"{name} HTTP {exc.response.status_code}")
             print(f"[ai] {errors[-1]}")
         except Exception as exc:  # noqa: BLE001 — providers are best-effort
-            errors.append(f"{name} error: {type(exc).__name__}: {exc}")
+            errors.append(f"{name} error: {type(exc).__name__}")
             print(f"[ai] {errors[-1]}")
 
     print(f"[parse] AI unavailable ({len(errors)} errors), using fallback parser")
@@ -469,14 +468,13 @@ async def parse_assistant_command(text: str, *, today: date | None = None) -> di
     for name, provider in _provider_chain():
         try:
             raw = await provider(system_message, clean)
-            print(f"[ai] {name} assistant parse: {raw}")
+            print(f"[ai] {name} assistant parse ok (intent={raw.get('intent')!r})")
             return normalize_assistant_parse(raw, today=today, original_text=clean, source="ai")
         except httpx.HTTPStatusError as exc:
-            body = exc.response.text[:300] if exc.response.text else "no body"
-            errors.append(f"{name} HTTP {exc.response.status_code}: {body}")
+            errors.append(f"{name} HTTP {exc.response.status_code}")
             print(f"[ai] {errors[-1]}")
         except Exception as exc:  # noqa: BLE001
-            errors.append(f"{name} error: {type(exc).__name__}: {exc}")
+            errors.append(f"{name} error: {type(exc).__name__}")
             print(f"[ai] {errors[-1]}")
 
     print(f"[assistant] AI unavailable ({len(errors)} errors), using fallback parser")

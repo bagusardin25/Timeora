@@ -7,6 +7,9 @@ import httpx
 
 from app.config import settings
 from app.integration_store import log_sync
+from app.rate_limit import HOUR, allow
+
+MAX_RECIPIENTS = 10
 
 _EMAIL_RE = re.compile(r"^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$")
 
@@ -18,7 +21,7 @@ def participant_emails(value: str) -> list[str]:
         email = candidate.strip().lower()
         if email and _EMAIL_RE.fullmatch(email) and email not in result:
             result.append(email)
-    return result[:50]
+    return result[:MAX_RECIPIENTS]
 
 
 async def send_event_email(
@@ -43,6 +46,11 @@ async def send_event_email(
 
     recipients = participant_emails(str(event.get("participants") or ""))
     if not recipients:
+        return
+    # Participants are free text, so without a quota any account could use
+    # Timeora's sender to mail-bomb arbitrary addresses.
+    if not allow(f"email:{user_id}", settings.INTEGRATION_EMAIL_MAX_PER_HOUR, HOUR):
+        await log_sync(user_id, "resend", event_type, "skipped", "Hourly email quota reached")
         return
 
     action = {

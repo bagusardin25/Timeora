@@ -58,10 +58,16 @@ def _clamp_day(year: int, month: int, day: int) -> date:
     return date(year, month, min(day, max_day))
 
 
+# Defence in depth: callers bound the date range, but never let one series
+# materialise more instances than any calendar view can show.
+MAX_INSTANCES_PER_SERIES = 1000
+
+
 def expand_recurrence(
     event: dict,
     range_start: date,
     range_end: date,
+    max_instances: int = MAX_INSTANCES_PER_SERIES,
 ) -> list[dict]:
     """Expand a recurring event into concrete instances.
 
@@ -82,14 +88,14 @@ def expand_recurrence(
 
     if rule == "daily":
         d = max(anchor_date, range_start)
-        while d <= range_end:
+        while d <= range_end and len(instances) < max_instances:
             inst = _make_instance(event, d)
             instances.append(inst)
             d += timedelta(days=1)
 
     elif rule == "weekdays":
         d = max(anchor_date, range_start)
-        while d <= range_end:
+        while d <= range_end and len(instances) < max_instances:
             if d.weekday() < 5:  # Mon–Fri
                 inst = _make_instance(event, d)
                 instances.append(inst)
@@ -104,7 +110,7 @@ def expand_recurrence(
         # Advance to first target day
         days_ahead = (target_dow - d.weekday()) % 7
         d += timedelta(days=days_ahead)
-        while d <= range_end:
+        while d <= range_end and len(instances) < max_instances:
             inst = _make_instance(event, d)
             instances.append(inst)
             d += timedelta(days=7)
@@ -115,7 +121,7 @@ def expand_recurrence(
         d = max(anchor_date, range_start)
         days_ahead = (target_dow - d.weekday()) % 7
         d += timedelta(days=days_ahead)
-        while d <= range_end:
+        while d <= range_end and len(instances) < max_instances:
             inst = _make_instance(event, d)
             instances.append(inst)
             d += timedelta(days=7)
@@ -127,7 +133,7 @@ def expand_recurrence(
         if date(y, m, 1) < date(anchor_date.year, anchor_date.month, 1):
             y, m = anchor_date.year, anchor_date.month
 
-        while True:
+        while len(instances) < max_instances:
             try:
                 d = _clamp_day(y, m, anchor_day)
             except ValueError:

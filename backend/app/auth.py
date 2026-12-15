@@ -22,6 +22,12 @@ JWKS_TIMEOUT_SECONDS = 5.0
 _DECODE_CACHE_TTL_SECONDS = 45.0
 _decode_cache: dict[str, tuple[float, dict]] = {}
 _decode_cache_lock = threading.Lock()
+# An unknown `kid` may mean Supabase rotated keys, so allow one forced JWKS
+# refetch per interval process-wide. Without this, every forged token with a
+# random kid made PyJWKClient refetch JWKS (unauthenticated amplification).
+_JWKS_FORCED_REFRESH_INTERVAL_SECONDS = 60.0
+_last_forced_jwks_refresh = float("-inf")
+_jwks_refresh_lock = threading.Lock()
 
 
 def _issuer() -> str:
@@ -38,6 +44,28 @@ def _jwks_client(jwks_url: str) -> PyJWKClient:
         lifespan=600,
         timeout=JWKS_TIMEOUT_SECONDS,
     )
+
+
+def _match_key(keys: list, kid: str | None):
+    if kid is None:
+        return keys[0] if len(keys) == 1 else None
+    return next((k for k in keys if k.key_id == kid), None)
+
+
+def _signing_key(jwks_url: str, kid: str | None):
+    """Resolve ``kid`` from the cached JWKS; refetch at most once per interval."""
+    global _last_forced_jwks_refresh
+    client = _jwks_client(jwks_url)
+    match = _match_key(client.get_signing_keys(), kid)
+    if match is None:
+        with _jwks_refresh_lock:
+            now = time.monotonic()
+            if now - _last_forced_jwks_refresh >= _JWKS_FORCED_REFRESH_INTERVAL_SECONDS:
+                _last_forced_jwks_refresh = now
+                match = _match_key(client.get_signing_keys(refresh=True), kid)
+    if match is None:
+        raise jwt.InvalidTokenError("Unknown signing key")
+    return match.key
 
 
 def _decode_token(token: str) -> dict:
@@ -64,7 +92,7 @@ def _decode_token(token: str) -> dict:
             key = settings.SUPABASE_JWT_SECRET
         elif algorithm in ASYMMETRIC_ALGORITHMS:
             jwks_url = f"{issuer}/.well-known/jwks.json"
-            key = _jwks_client(jwks_url).get_signing_key_from_jwt(token).key
+            key = _signing_key(jwks_url, header.get("kid"))
         else:
             raise jwt.InvalidAlgorithmError("Unsupported JWT signing algorithm")
 

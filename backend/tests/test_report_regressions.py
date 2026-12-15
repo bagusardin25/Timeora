@@ -75,6 +75,12 @@ class TestSupabaseRestMode(unittest.IsolatedAsyncioTestCase):
             await init_pool()
 
 
+def _fake_request(ip: str = "203.0.113.7"):
+    from starlette.requests import Request
+
+    return Request({"type": "http", "method": "POST", "path": "/", "headers": [], "client": (ip, 1234)})
+
+
 class _TimeoutClient:
     def __init__(self, *args, **kwargs):
         self.timeout = kwargs.get("timeout")
@@ -215,9 +221,14 @@ class TestAuthReportRegressions(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(headers["Authorization"], "Bearer service-key")
 
     async def test_refresh_timeout_returns_gateway_timeout(self):
-        with patch.object(auth.httpx, "AsyncClient", _TimeoutClient):
+        with (
+            patch.object(auth.settings, "AUTH_MODE", "supabase"),
+            patch.object(auth.httpx, "AsyncClient", _TimeoutClient),
+        ):
             with self.assertRaises(HTTPException) as raised:
-                await auth.refresh_session(RefreshRequest(refresh_token="refresh-token"))
+                await auth.refresh_session(
+                    RefreshRequest(refresh_token="refresh-token"), _fake_request()
+                )
 
         self.assertEqual(raised.exception.status_code, 504)
         self.assertEqual(raised.exception.detail, "Authentication provider timed out")
@@ -230,6 +241,7 @@ class TestAuthReportRegressions(unittest.IsolatedAsyncioTestCase):
         }
 
         with (
+            patch.object(auth.settings, "AUTH_MODE", "supabase"),
             patch.object(
                 auth,
                 "_post_supabase",
@@ -247,7 +259,8 @@ class TestAuthReportRegressions(unittest.IsolatedAsyncioTestCase):
             ),
         ):
             response = await auth.login(
-                LoginRequest(email="demo@timeora.app", password="password")
+                LoginRequest(email="demo@timeora.app", password="password"),
+                _fake_request(),
             )
 
         self.assertEqual(response.access_token, "access-token")

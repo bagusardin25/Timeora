@@ -30,9 +30,31 @@ class Settings(BaseSettings):
 
     CORS_ORIGINS: str = "http://localhost:3000,http://127.0.0.1:3000"
 
+    # "production" turns on fail-closed checks (no local auth, no API docs).
+    ENVIRONMENT: str = "development"
+    # "supabase" (default) or "local". Local auth is opt-in only, never inferred
+    # from a missing SUPABASE_URL, and refused in production.
+    AUTH_MODE: str = "supabase"
+    # HS256 secret for local auth tokens. Blank -> random per-process secret.
+    LOCAL_AUTH_SECRET: str = ""
+
+    # Abuse limits (in-process; see app/rate_limit.py).
+    RATE_LIMIT_ENABLED: bool = True
+    MAX_REQUEST_BYTES: int = 1024 * 1024
+    MAX_UPLOAD_BYTES: int = 2 * 1024 * 1024
+    MAX_ICS_EVENTS: int = 500
+    MAX_EXPAND_RANGE_DAYS: int = 400
+    AI_REQUESTS_PER_MINUTE: int = 20
+    AI_REQUESTS_PER_DAY: int = 300
+    INTEGRATION_EMAIL_MAX_PER_HOUR: int = 20
+
     @property
     def openrouter_api_key(self) -> str:
         return self.OPENROUTER_API_KEY or self.OPENROUTE_API_KEY
+
+    @property
+    def is_production(self) -> bool:
+        return self.ENVIRONMENT.strip().lower() in {"production", "prod"}
 
 
 settings = Settings()
@@ -40,3 +62,30 @@ settings = Settings()
 
 def cors_origins() -> list[str]:
     return [o.strip() for o in settings.CORS_ORIGINS.split(",") if o.strip()]
+
+
+class ConfigurationError(RuntimeError):
+    """Raised at startup when the configuration would be unsafe to serve."""
+
+
+def validate_settings() -> list[str]:
+    """Fail closed on unsafe production config; return warnings for dev."""
+    warnings: list[str] = []
+    mode = settings.AUTH_MODE.strip().lower()
+    if mode not in {"supabase", "local"}:
+        raise ConfigurationError(f"AUTH_MODE must be 'supabase' or 'local', got {settings.AUTH_MODE!r}")
+    if settings.is_production:
+        if mode == "local":
+            raise ConfigurationError("AUTH_MODE=local is not allowed when ENVIRONMENT=production")
+        missing = [
+            name
+            for name in ("SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY")
+            if not getattr(settings, name)
+        ]
+        if missing:
+            raise ConfigurationError(f"Missing required production settings: {', '.join(missing)}")
+        if any(o.startswith("http://") and "localhost" not in o for o in cors_origins()):
+            warnings.append("CORS_ORIGINS contains a non-HTTPS origin")
+    elif mode == "supabase" and not settings.SUPABASE_URL:
+        warnings.append("AUTH_MODE=supabase but SUPABASE_URL is empty: set AUTH_MODE=local for local dev")
+    return warnings

@@ -1,10 +1,11 @@
 """Local development authentication (no Supabase).
 
-Active only when ``SUPABASE_URL`` is empty. Stores users with PBKDF2-hashed
-passwords (stdlib ``hashlib`` — no extra dependency) in the local Postgres
-``users`` table and issues/verifies HS256 JWTs signed with a local secret.
-Production (``SUPABASE_URL`` set) never touches any of this — the router and
-token verifier branch on :func:`enabled` and keep using Supabase GoTrue.
+Active only when ``AUTH_MODE=local`` is set explicitly and ``ENVIRONMENT`` is
+not production — never inferred from a missing ``SUPABASE_URL``, so a
+misconfigured production deploy fails closed instead of accepting local
+tokens. Stores users with PBKDF2-hashed passwords (stdlib ``hashlib``) in the
+local Postgres ``users`` table and issues/verifies HS256 JWTs signed with
+``LOCAL_AUTH_SECRET`` (or a random per-process secret when that is blank).
 """
 
 from __future__ import annotations
@@ -12,6 +13,9 @@ from __future__ import annotations
 import hashlib
 import hmac
 import os
+import secrets
+import sys
+import threading
 import time
 import uuid
 
@@ -27,9 +31,14 @@ REQUIRED_CLAIMS = ["aud", "exp", "iss", "sub"]
 _ACCESS_TTL_SECONDS = 60 * 60 * 12          # 12 hours — generous for local dev
 _REFRESH_TTL_SECONDS = 60 * 60 * 24 * 30    # 30 days
 _PBKDF2_ITERATIONS = 200_000
-# Used only when SUPABASE_JWT_SECRET is left blank, so local dev works with zero
-# config. Not a secret worth protecting — local tokens never leave the machine.
-_DEV_FALLBACK_SECRET = "timeora-local-dev-secret-change-me"
+_MIN_SECRET_LENGTH = 32
+# Random per-process secret used when LOCAL_AUTH_SECRET is blank: tokens stop
+# working after a restart, but no guessable secret ever ships in the repo.
+_ephemeral_secret: str | None = None
+_ephemeral_lock = threading.Lock()
+# Hash of a random password, verified against when the email is unknown so a
+# login attempt costs the same either way (no timing-based user enumeration).
+_DUMMY_HASH: str | None = None
 
 
 class DuplicateUserError(Exception):
@@ -37,12 +46,26 @@ class DuplicateUserError(Exception):
 
 
 def enabled() -> bool:
-    """True when the app should use local auth instead of Supabase GoTrue."""
-    return not settings.SUPABASE_URL
+    """True only for an explicit ``AUTH_MODE=local`` outside production."""
+    return settings.AUTH_MODE.strip().lower() == "local" and not settings.is_production
 
 
 def _secret() -> str:
-    return settings.SUPABASE_JWT_SECRET or _DEV_FALLBACK_SECRET
+    global _ephemeral_secret
+    configured = settings.LOCAL_AUTH_SECRET
+    if configured:
+        if len(configured) < _MIN_SECRET_LENGTH:
+            raise RuntimeError(f"LOCAL_AUTH_SECRET must be at least {_MIN_SECRET_LENGTH} characters")
+        return configured
+    with _ephemeral_lock:
+        if _ephemeral_secret is None:
+            _ephemeral_secret = secrets.token_urlsafe(48)
+            print(
+                "[local_auth] LOCAL_AUTH_SECRET is blank: using a random per-process secret; "
+                "local sessions end when the API restarts.",
+                file=sys.stderr,
+            )
+        return _ephemeral_secret
 
 
 # --------------------------------------------------------------------------- #
@@ -53,6 +76,14 @@ def hash_password(password: str) -> str:
     salt = os.urandom(16)
     digest = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, _PBKDF2_ITERATIONS)
     return f"pbkdf2_sha256${_PBKDF2_ITERATIONS}${salt.hex()}${digest.hex()}"
+
+
+def burn_password_check(password: str) -> None:
+    """Spend the same PBKDF2 work as a real check (used for unknown emails)."""
+    global _DUMMY_HASH
+    if _DUMMY_HASH is None:
+        _DUMMY_HASH = hash_password(secrets.token_urlsafe(16))
+    verify_password(password, _DUMMY_HASH)
 
 
 def verify_password(password: str, stored: str | None) -> bool:

@@ -37,10 +37,13 @@ def _format_dt(d: date, t: time) -> str:
 
 def _escape(text: str) -> str:
     """Escape special characters for iCalendar text values."""
+    # A bare CR would start a new content line in some parsers (property injection).
     return (
         text.replace("\\", "\\\\")
         .replace(";", "\\;")
         .replace(",", "\\,")
+        .replace("\r\n", "\\n")
+        .replace("\r", "\\n")
         .replace("\n", "\\n")
     )
 

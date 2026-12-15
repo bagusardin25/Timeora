@@ -1,6 +1,8 @@
 import json
 from datetime import date, time
 
+from fastapi import HTTPException
+
 from app.core import conflicts as conflicts_engine
 from app.database import ensure_pool
 from app.models import (
@@ -38,6 +40,28 @@ async def upsert_user(user_id: str, email: str) -> None:
                 email,
             )
         return
+
+
+_USER_DATA_TABLES = ("sync_logs", "webhook_subscriptions", "integrations", "events")
+
+
+async def delete_user_data(user_id: str) -> None:
+    """Hard-delete everything stored for a user (account deletion / erasure).
+
+    Child tables are cleared explicitly instead of relying on ON DELETE
+    CASCADE, in case a deployed schema predates those constraints.
+    """
+    if _use_supabase_rest():
+        await supabase_store.delete_user_data(user_id, _USER_DATA_TABLES)
+        return
+    pool = await ensure_pool()
+    if pool is None:
+        raise HTTPException(status_code=503, detail="Database not connected")
+    async with pool.acquire() as conn:
+        async with conn.transaction():
+            for table in _USER_DATA_TABLES:
+                await conn.execute(f"DELETE FROM {table} WHERE user_id = $1", user_id)  # noqa: S608 - constant names
+            await conn.execute("DELETE FROM users WHERE id = $1", user_id)
 
 
 def _row_to_event(row) -> EventResponse:

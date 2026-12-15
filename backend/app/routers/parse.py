@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends
 from app.auth import get_current_user
 from app.core.ai_parse import parse_event_with_ai
 from app.models import ParseRequest, ParseResponseV2
+from app.rate_limit import enforce_ai_quota
 
 router = APIRouter()
 
@@ -14,6 +15,7 @@ async def parse_natural_language(
     body: ParseRequest, user: dict = Depends(get_current_user)
 ):
     """Hybrid AI + deterministic fallback natural-language event parse."""
+    enforce_ai_quota(user["id"])
     parsed = await parse_event_with_ai(body.text, today=datetime.now().date())
     # ParseResponseV2 expects a date/time typed response; pydantic coerces ISO strings.
     return ParseResponseV2(**{
