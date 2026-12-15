@@ -142,3 +142,10 @@ CREATE TABLE IF NOT EXISTS reminder_deliveries (
 CREATE INDEX IF NOT EXISTS idx_events_reminder_scan
     ON events (date)
     WHERE reminder_minutes IS NOT NULL AND deleted_at IS NULL;
+
+-- Private calendar subscription links (one per account).
+CREATE TABLE IF NOT EXISTS calendar_feeds (
+    user_id     UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    token       TEXT NOT NULL UNIQUE,
+    created_at  TIMESTAMPTZ DEFAULT NOW()
+);

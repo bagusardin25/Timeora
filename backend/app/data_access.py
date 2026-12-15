@@ -48,6 +48,7 @@ _USER_DATA_TABLES = (
     "webhook_subscriptions",
     "integrations",
     "reminder_deliveries",
+    "calendar_feeds",
     "events",
     "user_preferences",
 )
@@ -118,6 +119,57 @@ async def save_preferences(user_id: str, email: str, prefs: dict) -> dict:
         merged.get("email_reminders"),
     )
     return merged
+
+
+# --- Calendar subscription feed ---------------------------------------------
+
+
+async def get_feed_token(user_id: str) -> str | None:
+    if _use_supabase_rest():
+        return await supabase_store.get_feed_token(user_id)
+    pool = await ensure_pool()
+    if pool is None:
+        raise HTTPException(status_code=503, detail="Database not connected")
+    return await pool.fetchval("SELECT token FROM calendar_feeds WHERE user_id = $1", user_id)
+
+
+async def set_feed_token(user_id: str, email: str, token: str) -> None:
+    """Create the account's feed or replace its token (old links stop working)."""
+    await upsert_user(user_id, email)
+    if _use_supabase_rest():
+        await supabase_store.set_feed_token(user_id, token)
+        return
+    pool = await ensure_pool()
+    if pool is None:
+        raise HTTPException(status_code=503, detail="Database not connected")
+    await pool.execute(
+        """
+        INSERT INTO calendar_feeds (user_id, token, created_at) VALUES ($1, $2, NOW())
+        ON CONFLICT (user_id) DO UPDATE SET token = EXCLUDED.token, created_at = NOW()
+        """,
+        user_id,
+        token,
+    )
+
+
+async def delete_feed(user_id: str) -> None:
+    if _use_supabase_rest():
+        await supabase_store.delete_feed(user_id)
+        return
+    pool = await ensure_pool()
+    if pool is None:
+        raise HTTPException(status_code=503, detail="Database not connected")
+    await pool.execute("DELETE FROM calendar_feeds WHERE user_id = $1", user_id)
+
+
+async def user_for_feed_token(token: str) -> str | None:
+    if _use_supabase_rest():
+        return await supabase_store.user_for_feed_token(token)
+    pool = await ensure_pool()
+    if pool is None:
+        raise HTTPException(status_code=503, detail="Database not connected")
+    user_id = await pool.fetchval("SELECT user_id FROM calendar_feeds WHERE token = $1", token)
+    return str(user_id) if user_id else None
 
 
 # --- Email reminders -------------------------------------------------------

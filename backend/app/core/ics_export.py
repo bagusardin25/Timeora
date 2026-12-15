@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from datetime import UTC, date, datetime, time, timedelta
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 _RECURRENCE_BYDAY = {
     "senin": "MO",
@@ -68,9 +69,38 @@ def _rrule(rule: str | None) -> str | None:
     return None
 
 
+def _as_date(value) -> date | None:
+    if isinstance(value, date):
+        return value
+    if isinstance(value, str) and value:
+        try:
+            return date.fromisoformat(value[:10])
+        except ValueError:
+            return None
+    return None
+
+
+def _dt_prop(name: str, d: date, t: time, tzid: str | None) -> str:
+    """DTSTART/DTEND/EXDATE line: wall time in ``tzid``, or floating without one."""
+    if tzid:
+        return f"{name};TZID={tzid}:{_format_dt(d, t)}"
+    return f"{name}:{_format_dt(d, t)}"
+
+
+def _until(last_day: date, tzid: str | None) -> str:
+    """RRULE UNTIL for the last day of a series (UTC when DTSTART has a TZID)."""
+    end_local = datetime.combine(last_day, time(23, 59, 59))
+    if not tzid:
+        return end_local.strftime("%Y%m%dT%H%M%S")
+    return end_local.replace(tzinfo=ZoneInfo(tzid)).astimezone(UTC).strftime("%Y%m%dT%H%M%SZ")
+
+
 def generate_ics(
     events: list[dict],
     calendar_name: str = "Timeora",
+    *,
+    tzid: str | None = None,
+    refresh_minutes: int | None = None,
 ) -> str:
     """Generate a valid .ics string from a list of event dicts.
 
@@ -84,6 +114,17 @@ def generate_ics(
         "CALSCALE:GREGORIAN",
         "METHOD:PUBLISH",
     ]
+    if tzid:
+        try:
+            ZoneInfo(tzid)
+        except Exception:  # noqa: BLE001 - unknown zone: fall back to floating times
+            tzid = None
+    if tzid:
+        lines.append(f"X-WR-TIMEZONE:{tzid}")
+    if refresh_minutes:
+        # Hint for subscribing clients (Apple/Outlook honour it; Google polls on its own).
+        lines.append(f"REFRESH-INTERVAL;VALUE=DURATION:PT{int(refresh_minutes)}M")
+        lines.append(f"X-PUBLISHED-TTL:PT{int(refresh_minutes)}M")
 
     now_stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
 
@@ -111,8 +152,8 @@ def generate_ics(
         lines.append("BEGIN:VEVENT")
         lines.append(f"UID:{uid}")
         lines.append(f"DTSTAMP:{now_stamp}")
-        lines.append(f"DTSTART:{_format_dt(ev_date, ev_time)}")
-        lines.append(f"DTEND:{_format_dt(end_dt.date(), end_dt.time())}")
+        lines.append(_dt_prop("DTSTART", ev_date, ev_time, tzid))
+        lines.append(_dt_prop("DTEND", end_dt.date(), end_dt.time(), tzid))
         lines.append(f"SUMMARY:{title}")
         description_parts = [description] if description else []
         if participants:
@@ -122,7 +163,23 @@ def generate_ics(
         if location_url:
             lines.append(f"URL:{location_url}")
         if recurrence_rule:
+            until = _as_date(ev.get("recurrence_until"))
+            if until:
+                recurrence_rule += f";UNTIL={_until(until, tzid)}"
             lines.append(f"RRULE:{recurrence_rule}")
+            for skipped in ev.get("recurrence_exdates") or []:
+                skipped_day = _as_date(skipped)
+                if skipped_day:
+                    lines.append(_dt_prop("EXDATE", skipped_day, ev_time, tzid))
+        reminder = ev.get("reminder_minutes")
+        if isinstance(reminder, int) and reminder >= 0:
+            lines.extend([
+                "BEGIN:VALARM",
+                "ACTION:DISPLAY",
+                f"DESCRIPTION:{title}",
+                f"TRIGGER:-PT{reminder}M",
+                "END:VALARM",
+            ])
         lines.append("END:VEVENT")
 
     lines.append("END:VCALENDAR")

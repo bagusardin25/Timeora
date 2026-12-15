@@ -18,6 +18,7 @@ from app.models import (
     EventUpdate,
 )
 from app.rate_limit import MINUTE, enforce
+from app.user_time import today_in, user_timezone
 
 router = APIRouter()
 MAX_EVENT_LOOKBACK_DAYS = 1
@@ -180,6 +181,37 @@ async def create_event(
         event.model_dump(mode="json"),
     )
     return event
+
+
+SEARCH_FIELDS = ("title", "description", "participants", "location_url", "category")
+
+
+def _search_text(event: EventResponse) -> str:
+    parts = [str(getattr(event, field, "") or "") for field in SEARCH_FIELDS]
+    parts.extend(event.tags or [])
+    return " ".join(parts).casefold()
+
+
+@router.get("/search", response_model=list[EventResponse])
+async def search_events(
+    q: str = Query(..., min_length=2, max_length=100, description="Words to find"),
+    limit: int = Query(20, ge=1, le=50),
+    user: dict = Depends(get_current_user),
+    tz: str = Depends(user_timezone),
+):
+    """Find events by title, notes, people, link, category or tag.
+
+    Every word must match (in any field). Upcoming events come first,
+    soonest first, then past ones, most recent first.
+    """
+    enforce(f"search:{user['id']}", 60, MINUTE, "Too many searches; slow down a little")
+    words = [w for w in q.casefold().split() if w]
+    events = await data_access.list_events(user["id"])
+    matches = [e for e in events if all(w in _search_text(e) for w in words)]
+    today = today_in(tz)
+    upcoming = sorted((e for e in matches if e.date >= today), key=lambda e: (e.date, e.start_time))
+    past = sorted((e for e in matches if e.date < today), key=lambda e: (e.date, e.start_time), reverse=True)
+    return (upcoming + past)[:limit]
 
 
 @router.get("/{event_id}", response_model=EventResponse)

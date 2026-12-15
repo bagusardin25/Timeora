@@ -8,11 +8,14 @@ import {
   CheckCircle2,
   Mic,
   MicOff,
+  MessageSquarePlus,
   RotateCcw,
   Send,
   Sparkles,
   X,
 } from "lucide-react";
+import { loadChatHistory, saveChatHistory } from "@/lib/chatHistory";
+import { getTokenSubject } from "@/lib/session";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 
 import { Button } from "@/components/ui/button";
@@ -752,6 +755,8 @@ export function AssistantPanel({
   ];
   const [query, setQuery] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
+  // Account whose history is shown; null until restored on the client.
+  const [historyOwner, setHistoryOwner] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [retryText, setRetryText] = useState<string | null>(null);
   const [pendingExecute, setPendingExecute] = useState<PendingExecute | null>(null);
@@ -770,6 +775,20 @@ export function AssistantPanel({
   useEffect(() => {
     slotMemoryRef.current = slotMemory;
   }, [slotMemory]);
+
+  // Restore this account's recent conversation (client only).
+  useEffect(() => {
+    const owner = getTokenSubject();
+    if (!owner) return;
+    const restored = loadChatHistory<Message>(owner);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (restored.length) setMessages(restored);
+    setHistoryOwner(owner);
+  }, []);
+
+  useEffect(() => {
+    if (historyOwner) saveChatHistory(historyOwner, messages);
+  }, [historyOwner, messages]);
 
   useEffect(() => {
     const listener = (event: KeyboardEvent) => {
@@ -1040,6 +1059,14 @@ export function AssistantPanel({
     }
   };
 
+  const startNewChat = () => {
+    setMessages([]);
+    setRetryText(null);
+    setPendingExecute(null);
+    setSlotMemory(null);
+    window.setTimeout(() => inputRef.current?.focus(), 0);
+  };
+
   const editRequest = (requestText: string) => {
     setQuery(requestText);
     window.setTimeout(() => inputRef.current?.focus(), 0);
@@ -1059,15 +1086,30 @@ export function AssistantPanel({
             </p>
           </div>
         </div>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          aria-label={t("assistant.close")}
-          onClick={() => onOpenChange(false)}
-        >
-          <X />
-        </Button>
+        <div className="flex items-center gap-1">
+          {messages.length > 0 ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label={t("assistant.newChat")}
+              title={t("assistant.newChat")}
+              disabled={pending}
+              onClick={startNewChat}
+            >
+              <MessageSquarePlus />
+            </Button>
+          ) : null}
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label={t("assistant.close")}
+            onClick={() => onOpenChange(false)}
+          >
+            <X />
+          </Button>
+        </div>
       </header>
 
       {contextEvent ? (

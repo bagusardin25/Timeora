@@ -38,6 +38,7 @@ logs.*.json
 !README.md
 !LOOP.md
 !SECURITY.md
+!DEPLOYMENT.md
 
 # MCP
 mcps/

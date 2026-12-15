@@ -13,7 +13,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { AlertTriangle, Bell, Clock, CalendarIcon, Flag, Link, Users, Sparkles, Bookmark, Tag } from "lucide-react";
+import { AlertTriangle, Bell, Clock, CalendarIcon, Flag, Link, Users, Sparkles, Bookmark, Tag, Video } from "lucide-react";
+import { newJitsiLink } from "@/lib/meetingLinks";
 import { motion, AnimatePresence } from "framer-motion";
 import { CATEGORY_OPTIONS, getCategoryConfig, inferCategoryFromTitle } from "@/lib/categories";
 import { getTemplates, saveTemplate, applyTemplate, type EventTemplate } from "@/lib/templates";
@@ -321,13 +322,29 @@ export function EventDialog({
               <Label htmlFor="locationUrl" className="flex items-center gap-1.5">
                 <Link className="size-4" /> {t("calendar.meetingLink")}
               </Label>
-              <Input
-                id="locationUrl"
-                type="url"
-                value={formData.location_url || ""}
-                onChange={(e) => setFormData({ ...formData, location_url: e.target.value || null })}
-                placeholder="https://zoom.us/j/..."
-              />
+              <div className="flex gap-2">
+                <Input
+                  id="locationUrl"
+                  type="url"
+                  value={formData.location_url || ""}
+                  onChange={(e) => setFormData({ ...formData, location_url: e.target.value || null })}
+                  placeholder="https://zoom.us/j/..."
+                />
+                {!formData.location_url ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="shrink-0"
+                    onClick={() => setFormData({ ...formData, location_url: newJitsiLink() })}
+                  >
+                    <Video className="mr-1.5 size-4" />
+                    {t("calendar.addVideoCall")}
+                  </Button>
+                ) : null}
+              </div>
+              {formData.location_url?.startsWith("https://meet.jit.si/") ? (
+                <p className="text-[11px] text-zinc-500">{t("calendar.videoCallHint")}</p>
+              ) : null}
             </div>
             
             <div className="grid gap-2">
