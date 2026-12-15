@@ -682,3 +682,19 @@ export async function deleteAccount(): Promise<void> {
   await fetchApi<null>('/auth/me', { method: 'DELETE' });
   clearSession(false);
 }
+
+/** Private calendar subscription link (webcal). Both urls are null when off. */
+export type CalendarFeed = { url: string | null; webcal_url: string | null };
+
+export async function getCalendarFeed(): Promise<CalendarFeed> {
+  return fetchApi<CalendarFeed>('/me/calendar-feed');
+}
+
+/** Turn the feed on, or replace its link (subscriptions to the old one stop). */
+export async function createCalendarFeed(): Promise<CalendarFeed> {
+  return fetchApi<CalendarFeed>('/me/calendar-feed', { method: 'POST' });
+}
+
+export async function deleteCalendarFeed(): Promise<void> {
+  await fetchApi<null>('/me/calendar-feed', { method: 'DELETE' });
+}

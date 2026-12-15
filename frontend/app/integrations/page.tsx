@@ -33,6 +33,7 @@ import {
 } from "@/lib/api";
 import { useI18n } from "@/components/i18n-provider";
 import { LanguageToggle } from "@/components/language-toggle";
+import { CalendarSubscriptionCard } from "@/components/CalendarSubscriptionCard";
 
 const PROVIDER_NAMES: Record<string, string> = {
   google: "Google Calendar",
@@ -211,6 +212,8 @@ export default function IntegrationsPage() {
             {error}
           </div>
         )}
+
+        <CalendarSubscriptionCard />
 
         <div className="grid gap-6 lg:grid-cols-2">
           <Card className="border-slate-200/80 shadow-sm dark:border-white/10">
