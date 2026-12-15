@@ -645,6 +645,7 @@ export type RemotePreferences = {
   default_duration?: number | null;
   work_start?: string | null;
   work_end?: string | null;
+  email_reminders?: boolean | null;
 };
 
 export async function fetchRemotePreferences(): Promise<RemotePreferences> {

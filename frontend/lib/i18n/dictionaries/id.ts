@@ -270,6 +270,8 @@ export const id: Dictionary = {
     workStart: "Jam Kerja Mulai",
     workEnd: "Jam Kerja Selesai",
     workHint: "Dipakai untuk heatmap ketersediaan dan waktu kosong terbaik.",
+    emailReminders: "Pengingat lewat email",
+    emailRemindersHint: "Jika event punya pengingat, kami juga mengirim email pada waktunya, meski Timeora tidak sedang dibuka.",
     dataPrivacy: "Data & Privasi",
     dataPrivacyHint: "Kelola data Anda",
     exportAll: "Ekspor Semua Data",

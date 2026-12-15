@@ -268,6 +268,8 @@ export const en = {
     workStart: "Working Hours Start",
     workEnd: "Working Hours End",
     workHint: "Used for your availability heatmap and best free windows.",
+    emailReminders: "Email reminders",
+    emailRemindersHint: "When an event has a reminder, we also email you at that time, even if Timeora isn't open.",
     dataPrivacy: "Data & Privacy",
     dataPrivacyHint: "Manage your data",
     exportAll: "Export All Data",

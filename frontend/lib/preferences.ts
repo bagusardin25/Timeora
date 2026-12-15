@@ -6,6 +6,8 @@ export type UserPreferences = {
   workingHoursStart: string;
   workingHoursEnd: string;
   locale: Locale;
+  /** Email reminders for events that have a reminder set. */
+  emailReminders: boolean;
 };
 
 export const DEFAULT_PREFERENCES: UserPreferences = {
@@ -14,6 +16,7 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   workingHoursStart: "09:00",
   workingHoursEnd: "17:00",
   locale: DEFAULT_LOCALE,
+  emailReminders: true,
 };
 
 const STORAGE_KEY = "timeora_preferences";
@@ -72,6 +75,7 @@ export function normalizePreferences(
       DEFAULT_PREFERENCES.workingHoursEnd,
     ),
     locale: isLocale(preferences.locale) ? preferences.locale : DEFAULT_LOCALE,
+    emailReminders: preferences.emailReminders !== false,
   };
 }
 
@@ -114,6 +118,7 @@ export type PreferencesPayload = {
   default_duration?: number | null;
   work_start?: string | null;
   work_end?: string | null;
+  email_reminders?: boolean | null;
 };
 
 export function toRemotePreferences(preferences: UserPreferences): PreferencesPayload {
@@ -123,6 +128,7 @@ export function toRemotePreferences(preferences: UserPreferences): PreferencesPa
     default_duration: preferences.defaultDuration,
     work_start: preferences.workingHoursStart,
     work_end: preferences.workingHoursEnd,
+    email_reminders: preferences.emailReminders,
   };
 }
 
@@ -135,5 +141,6 @@ export function mergeRemotePreferences(local: UserPreferences, remote: Preferenc
     ...(typeof remote.default_duration === "number" ? { defaultDuration: remote.default_duration } : {}),
     ...(remote.work_start ? { workingHoursStart: remote.work_start } : {}),
     ...(remote.work_end ? { workingHoursEnd: remote.work_end } : {}),
+    ...(typeof remote.email_reminders === "boolean" ? { emailReminders: remote.email_reminders } : {}),
   });
 }

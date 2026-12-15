@@ -88,7 +88,7 @@ export default function ProfilePage() {
     };
   }, [router, locale]);
 
-  const handleChange = (key: keyof UserPreferences, value: string | number) => {
+  const handleChange = (key: keyof UserPreferences, value: string | number | boolean) => {
     setPreferences((prev) => ({ ...prev, [key]: value }));
   };
 
@@ -337,6 +337,18 @@ export default function ProfilePage() {
               </div>
             </div>
             <p className="text-[11px] text-slate-400 dark:text-zinc-500 -mt-3">{t("profilePage.workHint")}</p>
+            <label className="flex items-start gap-3 rounded-2xl border border-slate-200/70 dark:border-white/10 p-3 cursor-pointer">
+              <input
+                type="checkbox"
+                className="mt-1 h-4 w-4 accent-violet-600"
+                checked={preferences.emailReminders}
+                onChange={(e) => handleChange("emailReminders", e.target.checked)}
+              />
+              <span>
+                <span className="block text-sm font-medium">{t("profilePage.emailReminders")}</span>
+                <span className="block text-[11px] text-slate-500 dark:text-zinc-400">{t("profilePage.emailRemindersHint")}</span>
+              </span>
+            </label>
           </div>
         </section>
 
