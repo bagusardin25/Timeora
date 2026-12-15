@@ -1,0 +1,14 @@
+{
+  "name": "Timeora",
+  "slug": "timeora",
+  "version": "0.1.0",
+  "tagline": "Type a schedule in Indonesian or English; Timeora checks conflicts before saving.",
+  "description": "Bilingual natural-language scheduling. Write requests like 'meeting tim marketing besok jam 2 siang 45 menit' or 'standup every Monday 9am'. Timeora turns them into calendar events, checks them against what you already have, and suggests open alternatives when the time is taken.",
+  "category": "productivity",
+  "pricing_model": "free",
+  "bundled_executas": {
+    "timeora-scheduler": {
+      "path": "executas/timeora-scheduler"
+    }
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "$schema": "anna-executa-identity/v1",
+  "host": "https://anna.partners",
+  "executa_id": 1425,
+  "tool_id": "tool-timeora-timeora-scheduler-bhq2fwv7",
+  "slug": "timeora-scheduler",
+  "executa_type": "tool",
+  "first_published_at": "2026-12-15T00:52:08.307Z"
+}

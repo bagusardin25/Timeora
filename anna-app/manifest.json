@@ -1,0 +1,23 @@
+{
+  "schema": 4,
+  "required_executas": [
+    { "tool_id": "bundled:timeora-scheduler", "min_version": "0.1.0", "version": "latest" }
+  ],
+  "ui": {
+    "bundle": {
+      "format": "static-spa",
+      "entry": "index.html",
+      "external_origins": []
+    },
+    "views": [
+      {
+        "name": "main",
+        "title": "Timeora",
+        "default": true,
+        "min_size": { "w": 360, "h": 520 },
+        "default_size": { "w": 560, "h": 760 },
+        "single_instance": true
+      }
+    ]
+  }
+}
