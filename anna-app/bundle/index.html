@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Timeora</title>
+    <link rel="stylesheet" href="./app.css" />
+    <script src="./anna-tool-ids.js"></script>
+    <script type="module" src="./app.js"></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Timeora</h1>
+        <p class="muted">Type a schedule in Indonesian or English. Nothing is saved until you confirm.</p>
+      </header>
+
+      <form id="ask" autocomplete="off">
+        <label for="text">What should I schedule?</label>
+        <textarea id="text" rows="2" maxlength="1000" required
+          placeholder="Meeting tim marketing besok jam 2 siang selama 45 menit"></textarea>
+        <button id="plan" type="submit" disabled>Check schedule</button>
+      </form>
+
+      <p id="status" role="status" aria-live="polite">Connecting to Anna…</p>
+
+      <section id="draft" hidden aria-labelledby="draft-title">
+        <h2 id="draft-title">Draft</h2>
+        <dl class="event">
+          <dt>Title</dt><dd id="d-title"></dd>
+          <dt>Date</dt><dd id="d-date"></dd>
+          <dt>Time</dt><dd id="d-time"></dd>
+          <dt>Duration</dt><dd id="d-duration"></dd>
+        </dl>
+        <p id="d-note" class="note" hidden></p>
+        <div id="d-conflicts" hidden>
+          <p class="warn">This overlaps with:</p>
+          <ul id="d-conflict-list"></ul>
+          <p>Open times on the same day:</p>
+          <div id="d-alternatives" class="chips"></div>
+        </div>
+        <div class="actions">
+          <button id="save" type="button">Save to calendar</button>
+          <button id="discard" type="button" class="secondary">Discard</button>
+        </div>
+      </section>
+
+      <section aria-labelledby="week-title">
+        <h2 id="week-title">Next 7 days</h2>
+        <ul id="week" class="week"></ul>
+        <p id="week-empty" class="muted" hidden>No events yet.</p>
+      </section>
+    </main>
+  </body>
+</html>

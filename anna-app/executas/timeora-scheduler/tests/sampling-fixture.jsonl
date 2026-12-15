@@ -1,0 +1,2 @@
+# Canned host LLM reply for `anna-app executa dev --mock-sampling` (npm run tool:plan).
+{"ns":"sampling","method":"createMessage","result":{"role":"assistant","content":{"type":"text","text":"{\"title\":\"Meeting tim marketing\",\"date\":\"2026-12-16\",\"start_time\":\"14:00\",\"duration_minutes\":45,\"time_explicit\":true}"},"model":"mock-model","stopReason":"endTurn"}}

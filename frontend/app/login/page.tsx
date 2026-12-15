@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
@@ -10,12 +10,20 @@ import { Mail, Lock, Eye, EyeOff, ArrowRight, ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
 import { persistAuthTokens } from '@/lib/session';
 import { useI18n } from '@/components/i18n-provider';
+import { apiErrorDetail } from '@/lib/api';
 import { LanguageToggle } from '@/components/language-toggle';
 import { ThemeToggle } from '@/components/theme-toggle';
 
 export default function LoginPage() {
   const router = useRouter();
   const { t } = useI18n();
+  const [confirmed, setConfirmed] = useState(false);
+
+  useEffect(() => {
+    // Supabase sends confirmed users back to /login?confirmed=1.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setConfirmed(new URLSearchParams(window.location.search).get('confirmed') === '1');
+  }, []);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -43,11 +51,11 @@ export default function LoginPage() {
       const data = await response.json().catch(() => ({})) as {
         access_token?: string;
         refresh_token?: string;
-        detail?: string;
+        detail?: unknown;
       };
 
       if (!response.ok) {
-        throw new Error(data.detail || `${t('auth.loginFailed')} (HTTP ${response.status})`);
+        throw new Error(apiErrorDetail(data, `${t('auth.loginFailed')} (HTTP ${response.status})`));
       }
       if (!data.access_token) {
         throw new Error(t('auth.loginFailed'));
@@ -114,6 +122,11 @@ export default function LoginPage() {
           </div>
 
           <form onSubmit={handleLogin} className="space-y-5">
+            {confirmed && !error && (
+              <div role="status" className="p-3 text-sm text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/30 rounded-lg text-center">
+                {t('auth.confirmedBanner')}
+              </div>
+            )}
             {error && (
               <div className="p-3 text-sm text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/30 border border-red-100 dark:border-red-900 rounded-lg text-center">
                 {error}
@@ -155,12 +168,19 @@ export default function LoginPage() {
                 />
                 <button 
                   type="button"
+                  aria-label={showPassword ? t('auth.hidePassword') : t('auth.showPassword')}
                   onClick={() => setShowPassword(!showPassword)}
                   className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 dark:text-zinc-500 hover:text-slate-600 dark:hover:text-zinc-300 transition-colors"
                 >
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
               </div>
+            </div>
+
+            <div className="-mt-2 text-right">
+              <Link href="/forgot-password" className="text-[13px] font-medium text-primary hover:underline">
+                {t('auth.forgotLink')}
+              </Link>
             </div>
 
             <Button 

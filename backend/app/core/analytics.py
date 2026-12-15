@@ -297,6 +297,8 @@ def plan_spread_load(
 
     heavy_events: list[dict] = []
     for ev in events:
+        if ev.get("_recurring_instance"):
+            continue  # moving one occurrence would move the whole series
         ev_date = ev.get("date")
         if isinstance(ev_date, str):
             ev_date = date.fromisoformat(ev_date)

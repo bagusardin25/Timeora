@@ -8,6 +8,7 @@ Tier 3: confirm + execute for cancel/reschedule.
 from __future__ import annotations
 
 import re
+from contextvars import ContextVar
 from datetime import date, datetime, time, timedelta
 
 from fastapi import APIRouter, Depends, Header, HTTPException, status
@@ -17,11 +18,20 @@ from app import data_access
 from app.core import assistant_tools, conflicts as conflicts_engine
 from app.core.ai_parse import parse_assistant_command
 from app.rate_limit import enforce_ai_quota
+from app.user_time import default_timezone, today_in, user_timezone
 from app.core.i18n_messages import msg, resolve_locale
 from app.event_ids import base_event_id
 from app.models import AssistantRequest, AssistantResponse
 
 router = APIRouter()
+
+# The caller's timezone for this request; handlers read "today" from it so a
+# Jakarta user at 01:00 gets their own date, not the UTC server's.
+_request_tz: ContextVar[str | None] = ContextVar("assistant_request_tz", default=None)
+
+
+def _today() -> date:
+    return today_in(_request_tz.get() or default_timezone())
 
 # Collapse common 1:1 / 1-on-1 spellings so cancel/query match calendar titles.
 _ONE_ON_ONE_RE = re.compile(r"\b1\s*(?:[:\-–—]\s*1|on\s*1)\b", re.I)
@@ -34,6 +44,20 @@ _TITLE_NOISE_RE = re.compile(
 _TITLE_FLUFF_RE = re.compile(
     r"\b(?:yg|yang)\s+tersedia\b|\bavailable\b|\byang\s+ada\b",
     re.I,
+)
+# Words of a schedule *question* ("apa jadwalku besok?", "what's on my
+# calendar today"). A "title" made only of these is no title at all: the
+# user wants the day's agenda, not events named "apa jadwalku".
+_QUESTION_FILLER = frozenset(
+    """
+    apa apakah ada adakah aja saja dong ya kah sih
+    jadwal jadwalku jadwalmu agenda agendaku acara acaraku kegiatan kegiatanku
+    kalender kalenderku rencana rencanaku
+    saya aku ku gue gw lihat tampilkan tunjukkan cek
+    hari ini besok lusa nanti malam pagi siang sore minggu depan untuk di pada yang
+    what what's whats is are am my me i do have show tell schedule agenda events event
+    calendar plans plan on for today tomorrow tonight the any anything this next week
+    """.split()
 )
 
 
@@ -82,6 +106,9 @@ def _clean_title_query(value: str | None) -> str:
     text = re.sub(r"\bthe\s+\d{1,2}(?:st|nd|rd|th)\b", " ", text, flags=re.I)
     text = re.sub(r"\s+", " ", text).strip(".,;:-–—\"' ")
     text = re.sub(r"\s+\b(?:on|at|di|pada)\s*$", "", text, flags=re.I).strip()
+    tokens = re.findall(r"[\w']+", text.lower())
+    if tokens and all(token in _QUESTION_FILLER for token in tokens):
+        return ""
     return text
 
 
@@ -210,9 +237,11 @@ async def assistant(
     body: AssistantRequest,
     user: dict = Depends(get_current_user),
     accept_language: str | None = Header(default=None, alias="Accept-Language"),
+    tz: str = Depends(user_timezone),
 ):
     """Execute or preview a multi-intent command from the Command Bar."""
     locale = resolve_locale(accept_language)
+    _request_tz.set(tz)
     if body.confirm:
         return await _execute_confirmed(user, body, locale=locale)
 
@@ -224,7 +253,7 @@ async def assistant(
 
     # Prefer strengthened AI multi-intent parse; falls back to deterministic nlparser.
     enforce_ai_quota(user["id"])
-    parsed = await parse_assistant_command(body.text, today=datetime.now().date())
+    parsed = await parse_assistant_command(body.text, today=_today(), timezone=tz)
     intent = parsed["intent"]
 
     if intent == "help":
@@ -404,9 +433,9 @@ async def _handle_query(user: dict, parsed: dict, locale: str = "en") -> Assista
         )
 
     if target_date is None:
-        target_date = datetime.now().date()
+        target_date = _today()
 
-    all_events = await data_access.list_events_window(
+    all_events = await data_access.list_occurrences(
         user["id"],
         target_date - timedelta(days=1),
         target_date,
@@ -511,7 +540,7 @@ async def _free_slots_for_day(
     requested_time: time,
     count: int = 5,
 ) -> list[dict]:
-    all_events = await data_access.list_events_window(
+    all_events = await data_access.list_occurrences(
         user_id,
         target_date - timedelta(days=1),
         target_date,
@@ -529,7 +558,7 @@ async def _free_slots_for_day(
 async def _handle_create(user: dict, parsed: dict, locale: str = "en") -> AssistantResponse:
     """Preview a create action with cleaned title and a conflict-safe slot."""
     loc = resolve_locale(explicit=locale)
-    target_date = _parse_date_value(parsed.get("date")) or datetime.now().date()
+    target_date = _parse_date_value(parsed.get("date")) or _today()
     duration = int(parsed.get("duration_minutes") or 60)
     if duration < 5:
         duration = 60
@@ -541,7 +570,7 @@ async def _handle_create(user: dict, parsed: dict, locale: str = "en") -> Assist
     # If the user did not name a clock time, or asked for a free slot, auto-place.
     needs_free = prefer_free or not time_explicit
 
-    all_events = await data_access.list_events_window(
+    all_events = await data_access.list_occurrences(
         user["id"],
         target_date - timedelta(days=1),
         target_date,
@@ -650,7 +679,7 @@ async def _handle_find_slot(user: dict, parsed: dict, locale: str = "en") -> Ass
     loc = resolve_locale(explicit=locale)
     target_date = _parse_date_value(parsed.get("date"))
     if target_date is None:
-        target_date = datetime.now().date()
+        target_date = _today()
 
     duration = int(parsed.get("duration_minutes") or 60)
     requested_time = _normalize_start_time(parsed.get("start_time"))

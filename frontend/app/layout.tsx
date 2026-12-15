@@ -13,6 +13,8 @@ const poppins = Poppins({
 });
 
 export const metadata: Metadata = {
+  // Absolute base for Open Graph/Twitter image URLs (otherwise they point at localhost).
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://timeora.vercel.app"),
   title: "Timeora — Your Intelligent Time Companion",
   description: "AI-powered natural language scheduling. Type what you want, and Timeora handles the rest. Built for TestSprite Hackathon Season 3.",
   keywords: ["scheduling", "AI", "calendar", "natural language", "time management"],
@@ -29,20 +31,21 @@ export const metadata: Metadata = {
     siteName: "Timeora",
     images: [
       {
-        url: "/og-image.jpg",
-        width: 1200,
-        height: 630,
-        alt: "Timeora Preview Image",
+        // /og-image.jpg never existed, so link previews were broken.
+        url: "/logomark_text_lightmode.png",
+        width: 588,
+        height: 166,
+        alt: "Timeora",
       },
     ],
     locale: "en_US",
     type: "website",
   },
   twitter: {
-    card: "summary_large_image",
+    card: "summary",
     title: "Timeora — AI Scheduling",
     description: "AI-powered natural language scheduling. Resolve conflicts effortlessly.",
-    images: ["/og-image.jpg"],
+    images: ["/logomark_text_lightmode.png"],
   },
   alternates: {
     canonical: "https://timeora.vercel.app",

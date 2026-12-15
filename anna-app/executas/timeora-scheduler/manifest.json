@@ -1,0 +1,124 @@
+{
+  "name": "timeora-scheduler",
+  "display_name": "Timeora Scheduler",
+  "version": "0.1.0",
+  "description": "Bilingual (Indonesian / English) scheduling assistant. Turns a natural-language request such as 'meeting tim marketing besok jam 2 siang 45 menit' into a calendar event, checks it against the user's saved events, and suggests open alternative slots when the requested time is already taken.",
+  "icon": "⏰",
+  "category": "productivity",
+  "tools": [
+    {
+      "name": "plan_event",
+      "description": "Understand a scheduling request written in Indonesian or English and return a draft event (title, date, start time, duration), any saved events it conflicts with, and up to three free alternative start times on the same day. Does not save anything: call save_event after the user confirms.",
+      "parameters": [
+        {
+          "name": "text",
+          "type": "string",
+          "description": "The user's request, e.g. 'Jadwalkan rapat tim besok jam 14:00 selama 45 menit'.",
+          "required": true
+        },
+        {
+          "name": "today",
+          "type": "string",
+          "description": "The user's current local date as YYYY-MM-DD, used to resolve words like 'besok' or 'next Monday'. Defaults to the current UTC date.",
+          "required": false
+        },
+        {
+          "name": "timezone",
+          "type": "string",
+          "description": "The user's IANA time zone, e.g. 'Asia/Jakarta'.",
+          "required": false,
+          "default": "Asia/Jakarta"
+        }
+      ],
+      "timeout": 60
+    },
+    {
+      "name": "save_event",
+      "description": "Save a confirmed event to the user's Timeora calendar. Refuses when the slot overlaps a saved event (returning the conflicts and free alternatives) unless force is true.",
+      "parameters": [
+        {
+          "name": "title",
+          "type": "string",
+          "description": "Event title.",
+          "required": true
+        },
+        {
+          "name": "date",
+          "type": "string",
+          "description": "Event date as YYYY-MM-DD.",
+          "required": true
+        },
+        {
+          "name": "start_time",
+          "type": "string",
+          "description": "Start time as HH:MM (24-hour).",
+          "required": true
+        },
+        {
+          "name": "duration_minutes",
+          "type": "integer",
+          "description": "Length in minutes, 5 to 1440.",
+          "required": false,
+          "default": 60
+        },
+        {
+          "name": "participants",
+          "type": "string",
+          "description": "Optional comma-separated participant names.",
+          "required": false,
+          "default": ""
+        },
+        {
+          "name": "force",
+          "type": "boolean",
+          "description": "Save even if the slot overlaps an existing event.",
+          "required": false,
+          "default": false
+        }
+      ],
+      "timeout": 20
+    },
+    {
+      "name": "list_events",
+      "description": "List the user's saved Timeora events between two dates (inclusive, at most 31 days).",
+      "parameters": [
+        {
+          "name": "start_date",
+          "type": "string",
+          "description": "First day as YYYY-MM-DD. Defaults to the current UTC date.",
+          "required": false
+        },
+        {
+          "name": "end_date",
+          "type": "string",
+          "description": "Last day as YYYY-MM-DD. Defaults to six days after start_date.",
+          "required": false
+        }
+      ],
+      "timeout": 30
+    },
+    {
+      "name": "delete_event",
+      "description": "Delete one saved Timeora event by its date and id.",
+      "parameters": [
+        {
+          "name": "date",
+          "type": "string",
+          "description": "The event's date as YYYY-MM-DD.",
+          "required": true
+        },
+        {
+          "name": "event_id",
+          "type": "string",
+          "description": "The id returned by save_event or list_events.",
+          "required": true
+        }
+      ],
+      "timeout": 20
+    }
+  ],
+  "credentials": [],
+  "runtime": {
+    "type": "binary"
+  }
+}

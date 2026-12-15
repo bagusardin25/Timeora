@@ -1,0 +1,22 @@
+{
+  "slug": "timeora-scheduler",
+  "name": "Timeora Scheduler",
+  "version": "0.1.0",
+  "executa_type": "tool",
+  "description": "Bilingual (Indonesian / English) scheduling assistant: turns a natural-language request into a calendar event, checks conflicts against saved events, and suggests open alternative slots.",
+  "tool_id": "tool-timeora-timeora-scheduler-bhq2fwv7",
+  "type": "python",
+  "command": ["python", "-m", "timeora_scheduler"],
+  "distribution": {
+    "type": "binary",
+    "executable_name": "timeora-scheduler",
+    "supports_protocol": true,
+    "binary_artifacts": {
+      "linux-x86_64": {
+        "path": "dist/timeora-scheduler-v{version}-linux-x86_64.tar.gz",
+        "entrypoint": "bin/timeora-scheduler",
+        "format": "tar.gz"
+      }
+    }
+  }
+}

@@ -14,7 +14,7 @@
     },
     {
       "type": "action",
-      "description": "Type TimeoraDemo123! into the password field"
+      "description": "Type <TIMEORA_DEMO_PASSWORD> into the password field"
     },
     {
       "type": "action",

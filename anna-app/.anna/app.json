@@ -1,0 +1,8 @@
+{
+  "$schema": "anna-app-identity/v1",
+  "host": "https://anna.partners",
+  "app_id": 1227,
+  "slug": "timeora",
+  "handle": "timeora",
+  "first_published_at": "2026-12-15T00:52:09.167Z"
+}

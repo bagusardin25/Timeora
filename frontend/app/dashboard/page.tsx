@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -11,7 +11,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { LogOut, Brain, Download, Settings, User, AlertTriangle } from "lucide-react";
+import { LogOut, Brain, Download, Settings, User, AlertTriangle, Search } from "lucide-react";
 import { WeeklyCalendar } from "@/components/calendar/WeeklyCalendar";
 import { EventDialog, EventData, ConflictData } from "@/components/calendar/EventDialog";
 import { DeleteConfirmDialog } from "@/components/calendar/DeleteConfirmDialog";
@@ -27,8 +27,10 @@ import {
   API_BASE_URL,
   API_CLIENT_BUILD,
   isUnauthorizedError,
+  signOut,
 } from "@/lib/api";
 import { getAccountInitials, getTokenDisplayName, getTokenEmail, hasAuthSession } from "@/lib/session";
+import { useShortcutLabel } from "@/lib/platform";
 import { format } from "date-fns";
 import { callAssistant } from "@/lib/api";
 import { AssistantPanel } from "@/components/assistant/AssistantPanel";
@@ -41,7 +43,10 @@ import { NotificationCenter } from "@/components/NotificationCenter";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { LanguageToggle } from "@/components/language-toggle";
 import { useI18n } from "@/components/i18n-provider";
-import { baseEventId } from "@/lib/eventIds";
+import { baseEventId, occurrenceDate } from "@/lib/eventIds";
+import { RecurringScopeDialog, type RecurringScope } from "@/components/calendar/RecurringScopeDialog";
+import { OnboardingDialog } from "@/components/OnboardingDialog";
+import { EventSearchDialog } from "@/components/EventSearchDialog";
 import { readStoredPreferences } from "@/lib/preferences";
 import { motion, AnimatePresence } from "framer-motion";
 import type {
@@ -60,6 +65,7 @@ type CalendarExtendedProps = {
   duration_minutes?: number;
   participants?: string;
   recurrence_rule?: string | null;
+  recurrence_until?: string | null;
   category?: string | null;
   description?: string;
   location_url?: string | null;
@@ -83,12 +89,17 @@ function initialDateRange(): DateRange {
 const INITIAL_DATE_RANGE = initialDateRange();
 
 function toCalendarEvents(events: ApiEvent[]): EventInput[] {
-  return events.map((event) => {
+  return events.flatMap((event) => {
     const startDate = new Date(`${event.date}T${event.start_time}`);
     const endDate = new Date(
       startDate.getTime() + event.duration_minutes * 60_000,
     );
-    return {
+    // One malformed row must not blank the whole calendar (toISOString throws).
+    if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime())) {
+      console.warn("Skipping event with an invalid date/time", event.id);
+      return [];
+    }
+    return [{
       id: event.id,
       title: event.title,
       start: startDate.toISOString(),
@@ -97,6 +108,7 @@ function toCalendarEvents(events: ApiEvent[]): EventInput[] {
         duration_minutes: event.duration_minutes,
         participants: event.participants || "",
         recurrence_rule: event.recurrence_rule || null,
+        recurrence_until: event.recurrence_until || null,
         category: event.category || null,
         description: event.description || "",
         location_url: event.location_url || null,
@@ -104,7 +116,7 @@ function toCalendarEvents(events: ApiEvent[]): EventInput[] {
         tags: event.tags || [],
         reminder_minutes: event.reminder_minutes ?? null,
       },
-    };
+    }];
   });
 }
 
@@ -125,6 +137,7 @@ function isConflictData(value: unknown): value is ConflictData {
 export default function DashboardPage() {
   const router = useRouter();
   const { t } = useI18n();
+  const shortcutLabel = useShortcutLabel();
   const [events, setEvents] = useState<EventInput[]>([]);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [selectedEvent, setSelectedEvent] = useState<Partial<EventData> | null>(null);
@@ -134,7 +147,15 @@ export default function DashboardPage() {
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [assistantContext, setAssistantContext] = useState<EventData | null>(null);
   const [undoDelete, setUndoDelete] = useState<{ id: string; title: string } | null>(null);
-  const [deleteConfirmTarget, setDeleteConfirmTarget] = useState<{ id: string; title?: string } | null>(null);
+  const [deleteConfirmTarget, setDeleteConfirmTarget] = useState<{
+    id: string;
+    title?: string;
+    occurrenceDate?: string | null;
+  } | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [focusDate, setFocusDate] = useState<string | null>(null);
+  // An edit of one occurrence of a series waits here until the user picks a scope.
+  const [pendingScopedSave, setPendingScopedSave] = useState<EventData | null>(null);
   const [dateRange, setDateRange] = useState<DateRange>(INITIAL_DATE_RANGE);
   const [exporting, setExporting] = useState(false);
   const [insightsRefreshKey, setInsightsRefreshKey] = useState(0);
@@ -177,15 +198,21 @@ export default function DashboardPage() {
     setAccountInitials(getAccountInitials(displayName ?? email));
   }, []);
 
+  // Fast week navigation fires overlapping loads; only the newest may render.
+  const loadSequence = useRef(0);
+
   const loadEvents = useCallback(async (
     from = dateRange.from,
     to = dateRange.to,
   ) => {
+    const sequence = ++loadSequence.current;
     try {
       const data = await fetchEventsExpanded(from, to);
+      if (sequence !== loadSequence.current) return;
       setEvents(toCalendarEvents(data));
       setLoadError(null);
     } catch (err) {
+      if (sequence !== loadSequence.current) return;
       // 401 clears session + AuthSessionWatcher → /login (duck-type: HMR breaks instanceof).
       if (isUnauthorizedError(err)) {
         router.replace("/login");
@@ -239,9 +266,10 @@ export default function DashboardPage() {
     };
   }, [router]);
 
-  const handleLogout = () => {
-    localStorage.removeItem("token");
-    localStorage.removeItem("refresh_token");
+  const handleLogout = async () => {
+    // Revokes every session of the account server-side, then clears this tab
+    // (other tabs follow via the storage event in AuthSessionWatcher).
+    await signOut();
     router.push("/");
   };
 
@@ -357,12 +385,14 @@ export default function DashboardPage() {
     const extendedProps = event.extendedProps as CalendarExtendedProps;
     setSelectedEvent({
       id: baseEventId(event.id),
+      occurrence_date: occurrenceDate(event.id),
       title: event.title,
       date: format(event.start, "yyyy-MM-dd"),
       start_time: format(event.start, "HH:mm:ss"),
       duration_minutes: extendedProps.duration_minutes || 60,
       participants: extendedProps.participants || "",
       recurrence_rule: extendedProps.recurrence_rule || null,
+      recurrence_until: extendedProps.recurrence_until || null,
       category: extendedProps.category || null,
       description: extendedProps.description || "",
       location_url: extendedProps.location_url || null,
@@ -382,18 +412,56 @@ export default function DashboardPage() {
     const ext = (calEvent.extendedProps || {}) as CalendarExtendedProps;
     setSelectedEvent({
       id: baseEventId(String(calEvent.id)),
+      occurrence_date: occurrenceDate(String(calEvent.id)),
       title: calEvent.title as string,
       date: format(start, "yyyy-MM-dd"),
       start_time: format(start, "HH:mm:ss"),
       duration_minutes: ext.duration_minutes || 60,
       participants: ext.participants || "",
       recurrence_rule: ext.recurrence_rule || null,
+      recurrence_until: ext.recurrence_until || null,
       category: ext.category || null,
       description: ext.description || "",
       location_url: ext.location_url || null,
       priority: ext.priority || "normal",
       tags: ext.tags || [],
       reminder_minutes: ext.reminder_minutes ?? null,
+    });
+    setConflictData(null);
+    setIsDialogOpen(true);
+  };
+
+  // "/" opens event search unless the user is typing somewhere.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (target && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))) return;
+      e.preventDefault();
+      setSearchOpen(true);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const handleSearchSelect = (event: ApiEvent) => {
+    setFocusDate(event.date);
+    setSelectedEvent({
+      id: event.id,
+      occurrence_date: null,
+      title: event.title,
+      date: event.date,
+      start_time: event.start_time,
+      duration_minutes: event.duration_minutes || 60,
+      participants: event.participants || "",
+      recurrence_rule: event.recurrence_rule || null,
+      recurrence_until: event.recurrence_until || null,
+      category: event.category || null,
+      description: event.description || "",
+      location_url: event.location_url || null,
+      priority: event.priority || "normal",
+      tags: event.tags || [],
+      reminder_minutes: event.reminder_minutes ?? null,
     });
     setConflictData(null);
     setIsDialogOpen(true);
@@ -408,15 +476,26 @@ export default function DashboardPage() {
       return;
     }
     const end = event.end || new Date(event.start.getTime() + 60 * 60_000);
+    const occurrence = occurrenceDate(event.id);
+    const moved = {
+      date: format(event.start, "yyyy-MM-dd"),
+      start_time: format(event.start, "HH:mm:ss"),
+      duration_minutes: (end.getTime() - event.start.getTime()) / 60_000,
+    };
     try {
-      await fetchApi(`/events/${baseEventId(event.id)}`, {
-        method: "PUT",
-        body: JSON.stringify({
-          date: format(event.start, "yyyy-MM-dd"),
-          start_time: format(event.start, "HH:mm:ss"),
-          duration_minutes: (end.getTime() - event.start.getTime()) / 60_000,
-        }),
-      });
+      if (occurrence) {
+        // Moving one occurrence must not drag the whole series along.
+        await fetchApi(`/events/${baseEventId(event.id)}/occurrences/${occurrence}`, {
+          method: "PUT",
+          body: JSON.stringify(moved),
+        });
+        toast.success(t("recurring.occurrenceMoved"));
+      } else {
+        await fetchApi(`/events/${baseEventId(event.id)}`, {
+          method: "PUT",
+          body: JSON.stringify(moved),
+        });
+      }
       refreshAll();
     } catch (err: unknown) {
       arg.revert();
@@ -434,24 +513,44 @@ export default function DashboardPage() {
   };
 
   const handleSaveEvent = async (data: EventData) => {
+    // Editing one occurrence of a series: ask whether it applies to all of them.
+    if (data.id && data.occurrence_date && data.recurrence_rule) {
+      setPendingScopedSave(data);
+      return;
+    }
+    await performSave(data);
+  };
+
+  const performSave = async (data: EventData, scope?: RecurringScope) => {
     setIsSaving(true);
     try {
-      if (data.id) {
+      const fields = {
+        title: data.title,
+        start_time: data.start_time,
+        duration_minutes: data.duration_minutes,
+        participants: data.participants,
+        category: data.category || null,
+        description: data.description,
+        location_url: data.location_url || null,
+        priority: data.priority,
+        tags: data.tags,
+        reminder_minutes: data.reminder_minutes ?? null,
+      };
+      if (data.id && scope === "this" && data.occurrence_date) {
+        await fetchApi(`/events/${data.id}/occurrences/${data.occurrence_date}`, {
+          method: "PUT",
+          body: JSON.stringify({ ...fields, date: data.date }),
+        });
+      } else if (data.id) {
         await fetchApi(`/events/${data.id}`, {
           method: "PUT",
           body: JSON.stringify({
-             title: data.title,
-             date: data.date,
-             start_time: data.start_time,
-             duration_minutes: data.duration_minutes,
-             participants: data.participants,
-             recurrence_rule: data.recurrence_rule || null,
-             category: data.category || null,
-             description: data.description,
-             location_url: data.location_url || null,
-             priority: data.priority,
-             tags: data.tags,
-             reminder_minutes: data.reminder_minutes ?? null,
+            ...fields,
+            // From an occurrence, "all events" keeps the series' own start
+            // date; sending the occurrence date would drop earlier ones.
+            ...(scope === "all" ? {} : { date: data.date }),
+            recurrence_rule: data.recurrence_rule || null,
+            recurrence_until: data.recurrence_rule ? data.recurrence_until || null : null,
           }),
         });
       } else {
@@ -464,6 +563,7 @@ export default function DashboardPage() {
             duration_minutes: data.duration_minutes,
             participants: data.participants,
             recurrence_rule: data.recurrence_rule || null,
+            recurrence_until: data.recurrence_rule ? data.recurrence_until || null : null,
             category: data.category || null,
             description: data.description,
             location_url: data.location_url || null,
@@ -473,6 +573,7 @@ export default function DashboardPage() {
           }),
         });
       }
+      setPendingScopedSave(null);
       setConflictData(null);
       setIsDialogOpen(false);
       refreshAll();
@@ -492,15 +593,23 @@ export default function DashboardPage() {
     }
   };
 
-  const handleDeleteEvent = (id: string, title?: string) => {
-    setDeleteConfirmTarget({ id, title });
+  const handleDeleteEvent = (id: string, title?: string, occurrence?: string | null) => {
+    setDeleteConfirmTarget({ id, title, occurrenceDate: occurrence ?? occurrenceDate(id) });
   };
 
-  const confirmDelete = async () => {
+  const confirmDelete = async (scope: RecurringScope = "all") => {
     if (!deleteConfirmTarget) return;
     setIsSaving(true);
     try {
       const baseId = baseEventId(deleteConfirmTarget.id);
+      if (scope === "this" && deleteConfirmTarget.occurrenceDate) {
+        await fetchApi(`/events/${baseId}/occurrences/${deleteConfirmTarget.occurrenceDate}`, { method: "DELETE" });
+        setIsDialogOpen(false);
+        setDeleteConfirmTarget(null);
+        toast.success(t("recurring.occurrenceDeleted"));
+        refreshAll();
+        return;
+      }
       await fetchApi(`/events/${baseId}`, {
         method: "DELETE",
       });
@@ -616,14 +725,14 @@ export default function DashboardPage() {
           type="button"
           onClick={() => openAssistant()}
           className="hidden md:flex min-w-0 flex-1 max-w-xl mx-auto items-center gap-2.5 rounded-2xl border border-slate-200/70 dark:border-white/10 bg-white dark:bg-zinc-900 px-3.5 py-2 text-left shadow-sm transition-all hover:border-violet-400/60 hover:shadow-md"
-          aria-label={t("nav.openAiChat")}
+          aria-label={t("nav.openAiChat", { shortcut: shortcutLabel })}
         >
           <Brain className="w-4 h-4 shrink-0 text-violet-600 dark:text-violet-400" />
           <span className="truncate text-sm text-slate-500 dark:text-zinc-400">
             {t("nav.askCalendar")}
           </span>
           <kbd className="ml-auto hidden shrink-0 rounded-md border border-violet-200 bg-violet-50 px-1.5 py-0.5 font-mono text-[11px] text-violet-600 dark:border-violet-800/60 dark:bg-violet-950/60 dark:text-violet-400 sm:inline">
-            ⌘K
+            {shortcutLabel}
           </kbd>
         </button>
 
@@ -639,6 +748,16 @@ export default function DashboardPage() {
             <Brain className="w-4 h-4 text-violet-500" />
           </Button>
 
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => setSearchOpen(true)}
+            className="size-11 sm:size-9 rounded-xl"
+            aria-label={t("search.open")}
+            title={`${t("search.open")} (/)`}
+          >
+            <Search className="w-4 h-4" />
+          </Button>
           <LanguageToggle compact />
           <ThemeToggle className="size-11 sm:size-9" />
 
@@ -719,7 +838,7 @@ export default function DashboardPage() {
             className="flex items-center justify-between rounded-xl border border-slate-200/60 dark:border-white/10 bg-white/90 dark:bg-zinc-900/80 px-4 py-3 text-sm shadow-sm"
           >
             <span className="text-slate-600 dark:text-slate-300">
-              &ldquo;{undoDelete.title}&rdquo; deleted
+              {t("dashboard.deleted", { title: undoDelete.title })}
             </span>
             <Button
               variant="ghost"
@@ -727,7 +846,7 @@ export default function DashboardPage() {
               onClick={handleUndoDelete}
               className="font-semibold text-violet-600 hover:text-violet-700 hover:bg-violet-50 dark:hover:bg-violet-950/30"
             >
-              Undo
+              {t("dashboard.undo")}
             </Button>
           </motion.div>
         )}
@@ -835,7 +954,7 @@ export default function DashboardPage() {
                     <Brain className="mr-1 h-3.5 w-3.5" />
                     {t("empty.ai")}
                     <kbd className="ml-1.5 hidden rounded border border-violet-200/80 px-1 font-mono text-[11px] opacity-70 sm:inline dark:border-violet-800">
-                      ⌘K
+                      {shortcutLabel}
                     </kbd>
                   </Button>
                 </div>
@@ -856,6 +975,7 @@ export default function DashboardPage() {
                 if (event.id) void handleDeleteEvent(event.id, event.title);
               }}
               onEventAskAI={(event) => openAssistant(event)}
+              focusDate={focusDate}
             />
           </motion.div>
           <div
@@ -1002,7 +1122,7 @@ export default function DashboardPage() {
           }}
           initialData={selectedEvent}
           onSave={handleSaveEvent}
-          onDelete={handleDeleteEvent}
+          onDelete={(id, title) => handleDeleteEvent(id, title, selectedEvent?.occurrence_date)}
           isSaving={isSaving}
           conflictData={conflictData}
           onClearConflict={() => setConflictData(null)}
@@ -1030,11 +1150,33 @@ export default function DashboardPage() {
         }}
       />
       <DeleteConfirmDialog
-        open={!!deleteConfirmTarget}
+        open={!!deleteConfirmTarget && !deleteConfirmTarget.occurrenceDate}
         onOpenChange={(open) => { if (!open) setDeleteConfirmTarget(null); }}
         eventTitle={deleteConfirmTarget?.title}
-        onConfirm={confirmDelete}
+        onConfirm={() => void confirmDelete("all")}
         isDeleting={isSaving}
+      />
+      <RecurringScopeDialog
+        open={!!deleteConfirmTarget?.occurrenceDate}
+        mode="delete"
+        busy={isSaving}
+        onChoose={(scope) => void confirmDelete(scope)}
+        onCancel={() => setDeleteConfirmTarget(null)}
+      />
+      <RecurringScopeDialog
+        open={!!pendingScopedSave}
+        mode="edit"
+        busy={isSaving}
+        onChoose={(scope) => { if (pendingScopedSave) void performSave(pendingScopedSave, scope); }}
+        onCancel={() => setPendingScopedSave(null)}
+      />
+      <EventSearchDialog open={searchOpen} onOpenChange={setSearchOpen} onSelect={handleSearchSelect} />
+      <OnboardingDialog
+        onComplete={(prefs) => {
+          setDefaultDuration(prefs.defaultDuration);
+          if (prefs.timezone) setTimezone(prefs.timezone);
+          setInsightsRefreshKey((key) => key + 1);
+        }}
       />
       <Toaster richColors closeButton />
     </div>

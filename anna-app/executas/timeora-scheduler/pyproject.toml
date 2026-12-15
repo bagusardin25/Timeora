@@ -1,0 +1,23 @@
+[project]
+# Must equal the server-minted tool_id (see .anna/executa.json); the script below too.
+name = "tool-timeora-timeora-scheduler-bhq2fwv7"
+version = "0.1.0"
+description = "Timeora Scheduler Executa for Anna: bilingual natural-language scheduling with conflict checks."
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+"tool-timeora-timeora-scheduler-bhq2fwv7" = "timeora_scheduler.plugin:main"
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["timeora_scheduler"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"

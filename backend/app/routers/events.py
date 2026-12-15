@@ -2,11 +2,12 @@ from __future__ import annotations
 
 from datetime import date as DateType, datetime, time, timedelta
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response, status
 
 from app.auth import get_current_user
 from app import data_access
 from app.core.recurrence import expand_recurrence
+from app.event_ids import base_event_id
 from app.integrations.events import notify_event_change
 from app.config import settings
 from app.models import (
@@ -17,6 +18,7 @@ from app.models import (
     EventUpdate,
 )
 from app.rate_limit import MINUTE, enforce
+from app.user_time import today_in, user_timezone
 
 router = APIRouter()
 MAX_EVENT_LOOKBACK_DAYS = 1
@@ -181,6 +183,37 @@ async def create_event(
     return event
 
 
+SEARCH_FIELDS = ("title", "description", "participants", "location_url", "category")
+
+
+def _search_text(event: EventResponse) -> str:
+    parts = [str(getattr(event, field, "") or "") for field in SEARCH_FIELDS]
+    parts.extend(event.tags or [])
+    return " ".join(parts).casefold()
+
+
+@router.get("/search", response_model=list[EventResponse])
+async def search_events(
+    q: str = Query(..., min_length=2, max_length=100, description="Words to find"),
+    limit: int = Query(20, ge=1, le=50),
+    user: dict = Depends(get_current_user),
+    tz: str = Depends(user_timezone),
+):
+    """Find events by title, notes, people, link, category or tag.
+
+    Every word must match (in any field). Upcoming events come first,
+    soonest first, then past ones, most recent first.
+    """
+    enforce(f"search:{user['id']}", 60, MINUTE, "Too many searches; slow down a little")
+    words = [w for w in q.casefold().split() if w]
+    events = await data_access.list_events(user["id"])
+    matches = [e for e in events if all(w in _search_text(e) for w in words)]
+    today = today_in(tz)
+    upcoming = sorted((e for e in matches if e.date >= today), key=lambda e: (e.date, e.start_time))
+    past = sorted((e for e in matches if e.date < today), key=lambda e: (e.date, e.start_time), reverse=True)
+    return (upcoming + past)[:limit]
+
+
 @router.get("/{event_id}", response_model=EventResponse)
 async def get_event(event_id: str, user: dict = Depends(get_current_user)):
     return await data_access.get_event(event_id, user["id"])
@@ -259,3 +292,77 @@ async def check_conflict(
             alternatives=alts,
         )
     return ConflictCheckResponse(conflict=False)
+
+
+
+def _occurrence_date(value: str) -> DateType:
+    try:
+        return DateType.fromisoformat(value)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="occurrence date must be YYYY-MM-DD") from exc
+
+
+async def _series_with_occurrence(event_id: str, user_id: str, day: DateType) -> EventResponse:
+    series = await data_access.get_event(base_event_id(event_id), user_id)
+    if not series.recurrence_rule:
+        raise HTTPException(status_code=400, detail="Event is not recurring")
+    if not expand_recurrence(series.model_dump(mode="json"), day, day):
+        raise HTTPException(status_code=404, detail="No occurrence on that date")
+    return series
+
+
+@router.delete("/{event_id}/occurrences/{occurrence_date}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_occurrence(
+    event_id: str,
+    occurrence_date: str,
+    background_tasks: BackgroundTasks,
+    user: dict = Depends(get_current_user),
+):
+    """Skip one occurrence of a recurring series; the rest of the series stays."""
+    _limit_writes(user["id"])
+    day = _occurrence_date(occurrence_date)
+    series = await _series_with_occurrence(event_id, user["id"], day)
+    updated = await data_access.set_recurrence_exdates(
+        series.id, user["id"], [*series.recurrence_exdates, day]
+    )
+    background_tasks.add_task(notify_event_change, user["id"], "event.updated", updated.model_dump(mode="json"))
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.put("/{event_id}/occurrences/{occurrence_date}", response_model=EventResponse)
+async def update_occurrence(
+    event_id: str,
+    occurrence_date: str,
+    body: EventUpdate,
+    background_tasks: BackgroundTasks,
+    user: dict = Depends(get_current_user),
+):
+    """Change one occurrence: it becomes a standalone event, skipped in the series."""
+    _limit_writes(user["id"])
+    day = _occurrence_date(occurrence_date)
+    series = await _series_with_occurrence(event_id, user["id"], day)
+    changes = body.model_dump(exclude_unset=True)
+    standalone = EventCreate(
+        title=changes.get("title") or series.title,
+        date=changes.get("date") or day,
+        start_time=changes.get("start_time") or series.start_time,
+        duration_minutes=changes.get("duration_minutes") or series.duration_minutes,
+        participants=changes.get("participants", series.participants) or "",
+        category=changes.get("category", series.category),
+        description=changes.get("description", series.description) or "",
+        location_url=changes.get("location_url", series.location_url),
+        priority=changes.get("priority") or series.priority,
+        tags=changes.get("tags", series.tags) or [],
+        reminder_minutes=changes.get("reminder_minutes", series.reminder_minutes),
+    )
+    previous = list(series.recurrence_exdates)
+    # Skip the occurrence first so it cannot conflict with its own replacement.
+    updated_series = await data_access.set_recurrence_exdates(series.id, user["id"], [*previous, day])
+    try:
+        created = await data_access.create_event(user["id"], standalone)
+    except Exception:
+        await data_access.set_recurrence_exdates(series.id, user["id"], previous)
+        raise
+    background_tasks.add_task(notify_event_change, user["id"], "event.updated", updated_series.model_dump(mode="json"))
+    background_tasks.add_task(notify_event_change, user["id"], "event.created", created.model_dump(mode="json"))
+    return created

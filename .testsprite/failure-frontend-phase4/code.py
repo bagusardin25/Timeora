@@ -1,3 +1,4 @@
+import os
 import asyncio
 import re
 from playwright import async_api
@@ -50,7 +51,7 @@ async def run_test():
         # password field
         elem = page.locator('[id="password"]')
         await elem.wait_for(state="visible", timeout=10000)
-        await elem.fill("TimeoraDemo123!")
+        await elem.fill(os.environ["TIMEORA_DEMO_PASSWORD"])
         
         # -> Fill the 'Email' and 'Password' fields with the demo credentials and click the 'Sign In' button.
         # Sign In button

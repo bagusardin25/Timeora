@@ -1,10 +1,11 @@
+import os
 import uuid
 
 import requests
 
 BASE_URL = "https://timeora-production.up.railway.app"
 EMAIL = "demo@timeora.app"
-PASSWORD = "TimeoraDemo123!"
+PASSWORD = os.environ["TIMEORA_DEMO_PASSWORD"]
 
 
 def _token():

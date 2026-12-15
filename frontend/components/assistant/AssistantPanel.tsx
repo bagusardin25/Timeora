@@ -8,11 +8,14 @@ import {
   CheckCircle2,
   Mic,
   MicOff,
+  MessageSquarePlus,
   RotateCcw,
   Send,
   Sparkles,
   X,
 } from "lucide-react";
+import { loadChatHistory, saveChatHistory } from "@/lib/chatHistory";
+import { getTokenSubject } from "@/lib/session";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 
 import { Button } from "@/components/ui/button";
@@ -454,6 +457,47 @@ function getSpeechRecognition(): SpeechRecognitionConstructor | null {
   return win.SpeechRecognition ?? win.webkitSpeechRecognition ?? null;
 }
 
+/**
+ * Fields a confirmed action may send. The confirm card shows every one of
+ * them, so a prompt-injected suggestion (say, from an imported .ics) cannot
+ * slip in a phishing link or recurrence the user never saw.
+ */
+const CREATE_FIELDS = ["title", "date", "start_time", "duration_minutes", "participants", "recurrence_rule"] as const;
+const UPDATE_FIELDS = [
+  "title",
+  "date",
+  "start_time",
+  "duration_minutes",
+  "participants",
+  "recurrence_rule",
+  "category",
+  "priority",
+  "description",
+  "location_url",
+  "reminder_minutes",
+  "tags",
+] as const;
+
+function pickFields(source: Record<string, unknown>, fields: readonly string[]): Record<string, unknown> {
+  const picked: Record<string, unknown> = {};
+  for (const field of fields) {
+    if (field in source && source[field] !== undefined) picked[field] = source[field];
+  }
+  return picked;
+}
+
+function previewValue(key: string, value: unknown): string {
+  if (key === "location_url" && typeof value === "string") {
+    try {
+      return new URL(value).host || value; // show where a link really goes
+    } catch {
+      return value;
+    }
+  }
+  const text = Array.isArray(value) ? value.join(", ") : String(value);
+  return text.length > 80 ? `${text.slice(0, 79)}…` : text;
+}
+
 function executionParams(result: AssistantResult): AssistantExecuteParams | null {
   if (!result.requires_confirmation || !isRecord(result.result)) return null;
   const data = result.result;
@@ -461,7 +505,7 @@ function executionParams(result: AssistantResult): AssistantExecuteParams | null
     if (!isRecord(data.event_data)) return null;
     return {
       action: "create",
-      event_data: data.event_data,
+      event_data: pickFields(data.event_data, CREATE_FIELDS),
     };
   }
   if (result.intent === "cancel") {
@@ -496,10 +540,12 @@ function executionParams(result: AssistantResult): AssistantExecuteParams | null
     if (!eventId || !eventData || typeof eventData !== "object" || Array.isArray(eventData)) {
       return null;
     }
+    const allowed = pickFields(eventData as Record<string, unknown>, UPDATE_FIELDS);
+    if (Object.keys(allowed).length === 0) return null;
     return {
       action: "update",
       event_id: eventId,
-      event_data: eventData as Record<string, unknown>,
+      event_data: allowed,
     };
   }
   return null;
@@ -539,6 +585,8 @@ function buildActionPreview(
     if (typeof duration === "number") lines.push(t("assistant.minutes", { n: duration }));
     const participants = asDisplayString(ed.participants);
     if (participants) lines.push(participants);
+    const recurrence = asDisplayString(ed.recurrence_rule);
+    if (recurrence) lines.push(`recurrence_rule: ${previewValue("recurrence_rule", recurrence)}`);
     const label = t("assistant.confirmCreate");
     return {
       badge: t("assistant.createBadge"),
@@ -594,9 +642,9 @@ function buildActionPreview(
   }
 
   if (params.action === "update" && params.event_data) {
+    // Every field that will be applied is listed (no truncation of the list).
     const lines = Object.entries(params.event_data)
-      .slice(0, 4)
-      .map(([key, value]) => `${key}: ${String(value)}`);
+      .map(([key, value]) => `${key}: ${previewValue(key, value)}`);
     return {
       badge: t("assistant.updateBadge"),
       title: primaryTitle,
@@ -707,6 +755,8 @@ export function AssistantPanel({
   ];
   const [query, setQuery] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
+  // Account whose history is shown; null until restored on the client.
+  const [historyOwner, setHistoryOwner] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [retryText, setRetryText] = useState<string | null>(null);
   const [pendingExecute, setPendingExecute] = useState<PendingExecute | null>(null);
@@ -725,6 +775,20 @@ export function AssistantPanel({
   useEffect(() => {
     slotMemoryRef.current = slotMemory;
   }, [slotMemory]);
+
+  // Restore this account's recent conversation (client only).
+  useEffect(() => {
+    const owner = getTokenSubject();
+    if (!owner) return;
+    const restored = loadChatHistory<Message>(owner);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (restored.length) setMessages(restored);
+    setHistoryOwner(owner);
+  }, []);
+
+  useEffect(() => {
+    if (historyOwner) saveChatHistory(historyOwner, messages);
+  }, [historyOwner, messages]);
 
   useEffect(() => {
     const listener = (event: KeyboardEvent) => {
@@ -995,6 +1059,14 @@ export function AssistantPanel({
     }
   };
 
+  const startNewChat = () => {
+    setMessages([]);
+    setRetryText(null);
+    setPendingExecute(null);
+    setSlotMemory(null);
+    window.setTimeout(() => inputRef.current?.focus(), 0);
+  };
+
   const editRequest = (requestText: string) => {
     setQuery(requestText);
     window.setTimeout(() => inputRef.current?.focus(), 0);
@@ -1014,15 +1086,30 @@ export function AssistantPanel({
             </p>
           </div>
         </div>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          aria-label={t("assistant.close")}
-          onClick={() => onOpenChange(false)}
-        >
-          <X />
-        </Button>
+        <div className="flex items-center gap-1">
+          {messages.length > 0 ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label={t("assistant.newChat")}
+              title={t("assistant.newChat")}
+              disabled={pending}
+              onClick={startNewChat}
+            >
+              <MessageSquarePlus />
+            </Button>
+          ) : null}
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label={t("assistant.close")}
+            onClick={() => onOpenChange(false)}
+          >
+            <X />
+          </Button>
+        </div>
       </header>
 
       {contextEvent ? (
@@ -1144,7 +1231,7 @@ export function AssistantPanel({
                       >
                         <p className="font-medium">{event.title}</p>
                         <p className="text-xs text-muted-foreground">
-                          {event.date} · {event.start_time.slice(0, 5)}
+                          {event.date} · {String(event.start_time ?? "").slice(0, 5)}
                         </p>
                       </div>
                     ))}

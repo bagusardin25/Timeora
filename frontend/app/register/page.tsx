@@ -11,9 +11,14 @@ import Link from 'next/link';
 import { persistAuthTokens } from '@/lib/session';
 import { LanguageToggle } from '@/components/language-toggle';
 import { ThemeToggle } from '@/components/theme-toggle';
+import { useI18n } from '@/components/i18n-provider';
+import { apiErrorDetail } from '@/lib/api';
+
+const MIN_PASSWORD_LENGTH = 8;
 
 export default function RegisterPage() {
   const router = useRouter();
+  const { t } = useI18n();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -29,8 +34,12 @@ export default function RegisterPage() {
     setError('');
     setSuccess('');
     
+    if (password.length < MIN_PASSWORD_LENGTH) {
+      setError(t('auth.passwordTooShort'));
+      return;
+    }
     if (password !== confirmPassword) {
-      setError('Passwords do not match');
+      setError(t('auth.passwordsMismatch'));
       return;
     }
     
@@ -43,30 +52,34 @@ export default function RegisterPage() {
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ email, password, ...(name.trim() ? { name: name.trim() } : {}) }),
       });
 
       const data = await response.json().catch(() => ({})) as {
         access_token?: string;
         refresh_token?: string;
-        detail?: string;
+        detail?: unknown;
+        requires_confirmation?: boolean;
       };
 
       if (!response.ok) {
-        throw new Error(data.detail || `Registration failed (HTTP ${response.status})`);
+        throw new Error(apiErrorDetail(data, `${t('auth.registerFailed')} (HTTP ${response.status})`));
       }
 
       if (data.access_token) {
         persistAuthTokens(data);
         router.push('/dashboard');
+      } else if (data.requires_confirmation) {
+        // Email confirmation is on: no session until the link is clicked.
+        setSuccess(t('auth.checkInbox'));
       } else {
-        setSuccess('Account created! Redirecting to login...');
+        setSuccess(t('auth.accountCreated'));
         setTimeout(() => {
           router.push('/login');
         }, 2000);
       }
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Registration failed');
+      setError(err instanceof Error ? err.message : t('auth.registerFailed'));
     } finally {
       setLoading(false);
     }
@@ -115,8 +128,8 @@ export default function RegisterPage() {
         {/* Main Card */}
         <div className="w-full bg-white dark:bg-zinc-900 rounded-2xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] dark:shadow-[0_8px_30px_rgb(0,0,0,0.3)] border border-slate-100 dark:border-zinc-800 p-8 sm:p-10 relative">
           <div className="text-center mb-8">
-            <h2 className="type-title text-[22px] text-slate-900 dark:text-zinc-100 mb-1.5">Create Account</h2>
-            <p className="text-slate-500 dark:text-zinc-400 text-[14px]">Join Timeora simulation workspace</p>
+            <h2 className="type-title text-[22px] text-slate-900 dark:text-zinc-100 mb-1.5">{t('auth.createAccount')}</h2>
+            <p className="text-slate-500 dark:text-zinc-400 text-[14px]">{t('auth.registerSubtitle')}</p>
           </div>
 
           <form onSubmit={handleRegister} className="space-y-5">
@@ -132,7 +145,7 @@ export default function RegisterPage() {
             )}
             
             <div className="space-y-1.5">
-              <Label htmlFor="name" className="text-slate-600 dark:text-zinc-400 text-xs font-semibold uppercase tracking-wider ml-1">Full Name</Label>
+              <Label htmlFor="name" className="text-slate-600 dark:text-zinc-400 text-xs font-semibold uppercase tracking-wider ml-1">{t('auth.fullName')}</Label>
               <div className="relative">
                 <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
                   <svg className="h-4 w-4 text-slate-400 dark:text-zinc-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -142,7 +155,7 @@ export default function RegisterPage() {
                 <Input 
                   id="name" 
                   type="text" 
-                  placeholder="John Doe" 
+                  placeholder={t('auth.fullNamePlaceholder')} 
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   required
@@ -152,7 +165,7 @@ export default function RegisterPage() {
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="email" className="text-slate-600 dark:text-zinc-400 text-xs font-semibold uppercase tracking-wider ml-1">Email</Label>
+              <Label htmlFor="email" className="text-slate-600 dark:text-zinc-400 text-xs font-semibold uppercase tracking-wider ml-1">{t('auth.email')}</Label>
               <div className="relative">
                 <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
                   <Mail className="h-4 w-4 text-slate-400 dark:text-zinc-500" />
@@ -160,7 +173,7 @@ export default function RegisterPage() {
                 <Input 
                   id="email" 
                   type="email" 
-                  placeholder="you@example.com" 
+                  placeholder={t('auth.emailPlaceholder')} 
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   required
@@ -170,7 +183,7 @@ export default function RegisterPage() {
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="password" className="text-slate-600 dark:text-zinc-400 text-xs font-semibold uppercase tracking-wider ml-1">Password</Label>
+              <Label htmlFor="password" className="text-slate-600 dark:text-zinc-400 text-xs font-semibold uppercase tracking-wider ml-1">{t('auth.password')}</Label>
               <div className="relative">
                 <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
                   <Lock className="h-4 w-4 text-slate-400 dark:text-zinc-500" />
@@ -178,7 +191,9 @@ export default function RegisterPage() {
                 <Input 
                   id="password" 
                   type={showPassword ? "text" : "password"}
-                  placeholder="Create a password"
+                  placeholder={t('auth.passwordPlaceholder')}
+                  minLength={MIN_PASSWORD_LENGTH}
+                  aria-describedby="password-hint"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
@@ -186,16 +201,20 @@ export default function RegisterPage() {
                 />
                 <button 
                   type="button"
+                  aria-label={showPassword ? t('auth.hidePassword') : t('auth.showPassword')}
                   onClick={() => setShowPassword(!showPassword)}
                   className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 dark:text-zinc-500 hover:text-slate-600 dark:hover:text-zinc-300 transition-colors"
                 >
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
               </div>
+              <p id="password-hint" className="ml-1 text-[12px] text-slate-500 dark:text-zinc-400">
+                {t('auth.passwordHint')}
+              </p>
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="confirmPassword" className="text-slate-600 dark:text-zinc-400 text-xs font-semibold uppercase tracking-wider ml-1">Confirm Password</Label>
+              <Label htmlFor="confirmPassword" className="text-slate-600 dark:text-zinc-400 text-xs font-semibold uppercase tracking-wider ml-1">{t('auth.confirmPassword')}</Label>
               <div className="relative">
                 <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
                   <Lock className="h-4 w-4 text-slate-400 dark:text-zinc-500" />
@@ -203,7 +222,7 @@ export default function RegisterPage() {
                 <Input 
                   id="confirmPassword" 
                   type={showConfirmPassword ? "text" : "password"}
-                  placeholder="Repeat your password"
+                  placeholder={t('auth.confirmPasswordPlaceholder')}
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   required
@@ -211,6 +230,7 @@ export default function RegisterPage() {
                 />
                 <button 
                   type="button"
+                  aria-label={showConfirmPassword ? t('auth.hidePassword') : t('auth.showPassword')}
                   onClick={() => setShowConfirmPassword(!showConfirmPassword)}
                   className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 dark:text-zinc-500 hover:text-slate-600 dark:hover:text-zinc-300 transition-colors"
                 >
@@ -219,20 +239,27 @@ export default function RegisterPage() {
               </div>
             </div>
 
+            <p className="text-[12px] leading-relaxed text-slate-500 dark:text-zinc-400">
+              {t('auth.consentPrefix')}{' '}
+              <Link href="/terms" className="text-primary hover:underline">{t('auth.terms')}</Link>{' '}
+              {t('auth.consentAnd')}{' '}
+              <Link href="/privacy" className="text-primary hover:underline">{t('auth.privacy')}</Link>.
+            </p>
+
             <Button 
               type="submit" 
               className="w-full h-11 bg-primary text-primary-foreground hover:bg-primary/90 rounded-xl font-medium transition-all shadow-sm flex items-center justify-center gap-2 mt-2"
               disabled={loading || !!success}
             >
-              {loading ? 'Creating account...' : 'Sign Up'}
+              {loading ? t('auth.creatingAccount') : t('auth.signUp')}
               {!loading && <ArrowRight className="w-4 h-4" />}
             </Button>
           </form>
 
           <div className="mt-8 text-center text-[13px] text-slate-500 dark:text-zinc-400">
-            Already have an account?{' '}
+            {t('auth.haveAccount')}{' '}
             <Link href="/login" className="text-primary font-semibold hover:underline">
-              Sign in
+              {t('auth.signIn')}
             </Link>
           </div>
         </div>
@@ -240,7 +267,7 @@ export default function RegisterPage() {
         {/* Back to home */}
         <Link href="/" className="mt-8 flex items-center gap-1.5 text-[13px] font-medium text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200 transition-colors">
           <ArrowLeft className="w-3.5 h-3.5" />
-          Back to home
+          {t('auth.backHome')}
         </Link>
       </div>
     </div>

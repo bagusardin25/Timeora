@@ -9,11 +9,13 @@ import { Label } from "@/components/ui/label";
 import { ArrowLeft, Save, User, Clock, Shield, Trash2, Download } from "lucide-react";
 import {
   DEFAULT_PREFERENCES,
+  mergeRemotePreferences,
   readStoredPreferences,
   savePreferences,
+  toRemotePreferences,
   type UserPreferences,
 } from "@/lib/preferences";
-import { exportIcs } from "@/lib/api";
+import { changePassword, deleteAccount, exportIcs, fetchRemotePreferences, saveRemotePreferences } from "@/lib/api";
 import { getTokenEmail } from "@/lib/session";
 import { LanguageToggle } from "@/components/language-toggle";
 import { useI18n } from "@/components/i18n-provider";
@@ -26,6 +28,33 @@ export default function ProfilePage() {
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [passwordBusy, setPasswordBusy] = useState(false);
+  const [passwordStatus, setPasswordStatus] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const handleChangePassword = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (newPassword.length < 8) {
+      setPasswordStatus({ ok: false, text: t("auth.passwordTooShort") });
+      return;
+    }
+    setPasswordBusy(true);
+    setPasswordStatus(null);
+    try {
+      await changePassword(currentPassword, newPassword);
+      setCurrentPassword("");
+      setNewPassword("");
+      setPasswordStatus({ ok: true, text: t("profilePage.passwordChanged") });
+    } catch (error: unknown) {
+      setPasswordStatus({
+        ok: false,
+        text: error instanceof Error && error.message ? error.message : t("profilePage.passwordChangeFailed"),
+      });
+    } finally {
+      setPasswordBusy(false);
+    }
+  };
 
   // Load preferences + user info
   useEffect(() => {
@@ -43,13 +72,27 @@ export default function ProfilePage() {
     const detected = Intl.DateTimeFormat().resolvedOptions().timeZone;
     const stored = readStoredPreferences(detected);
     setPreferences({ ...stored, locale });
+
+    // Account preferences follow the user across devices; the browser copy
+    // is a cache. A failed fetch leaves the local values in place.
+    let cancelled = false;
+    fetchRemotePreferences()
+      .then((remote) => {
+        if (cancelled) return;
+        const merged = savePreferences(mergeRemotePreferences({ ...stored, locale }, remote));
+        setPreferences(merged);
+      })
+      .catch((error: unknown) => console.warn("Could not load account preferences", error));
+    return () => {
+      cancelled = true;
+    };
   }, [router, locale]);
 
-  const handleChange = (key: keyof UserPreferences, value: string | number) => {
+  const handleChange = (key: keyof UserPreferences, value: string | number | boolean) => {
     setPreferences((prev) => ({ ...prev, [key]: value }));
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     setIsSaving(true);
     setMessage(null);
 
@@ -58,8 +101,7 @@ export default function ProfilePage() {
       setPreferences(normalized);
       setStoredLocale(normalized.locale);
       setLocale(normalized.locale);
-
-      // Optional: sync to backend later
+      await saveRemotePreferences(toRemotePreferences(normalized));
       setMessage(t("profile.saved"));
       setTimeout(() => setMessage(null), 2500);
     } catch {
@@ -82,7 +124,8 @@ export default function ProfilePage() {
         a.click();
       } finally {
         a.remove();
-        URL.revokeObjectURL(url);
+        // Revoking synchronously can cancel the download in Safari.
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       }
       setMessage(t("profilePage.exportOk"));
     } catch {
@@ -90,15 +133,23 @@ export default function ProfilePage() {
     }
   };
 
-  const handleDeleteAccount = () => {
+  const handleDeleteAccount = async () => {
     if (!confirm(t("profilePage.deleteConfirm"))) {
       return;
     }
-    // Placeholder - in real app would call backend
-    localStorage.removeItem("token");
-    localStorage.removeItem("refresh_token");
+    try {
+      // Server-side erasure of every event, integration, webhook and the login itself.
+      await deleteAccount();
+    } catch (error: unknown) {
+      console.error("Account deletion failed", error);
+      setMessage(error instanceof Error && error.message ? error.message : t("profilePage.deleteFailed"));
+      return;
+    }
+    // Local-only data that belonged to this account.
     localStorage.removeItem("timeora_preferences");
-    alert(t("profilePage.deleteSimulated"));
+    localStorage.removeItem("timeora_templates");
+    localStorage.removeItem("timeora_category_presets");
+    alert(t("profilePage.deleteDone"));
     router.push("/");
   };
 
@@ -166,20 +217,53 @@ export default function ProfilePage() {
             <div>
               <Label className="text-xs uppercase tracking-wider text-slate-500 dark:text-zinc-400">{t("profilePage.email")}</Label>
               <div className="mt-1.5 px-4 py-3 rounded-xl border bg-slate-50 dark:bg-zinc-800/50 text-sm font-medium">
-                {userEmail || "user@example.com"}
+                {userEmail || "—"}
               </div>
             </div>
 
-            <div>
-              <Label htmlFor="password" className="text-xs uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+            <form onSubmit={handleChangePassword} aria-labelledby="change-password-heading">
+              <p id="change-password-heading" className="text-xs font-medium uppercase tracking-wider text-slate-500 dark:text-zinc-400">
                 {t("profilePage.changePassword")}
-              </Label>
-              <div className="flex gap-3 mt-1.5">
-                <Input id="password" type="password" placeholder={t("profilePage.newPassword")} className="flex-1" />
-                <Button variant="outline" className="rounded-xl">{t("profilePage.update")}</Button>
+              </p>
+              <div className="mt-1.5 grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
+                <Input
+                  id="current-password"
+                  type="password"
+                  autoComplete="current-password"
+                  aria-label={t("profilePage.currentPassword")}
+                  placeholder={t("profilePage.currentPassword")}
+                  value={currentPassword}
+                  onChange={(event) => setCurrentPassword(event.target.value)}
+                  required
+                />
+                <Input
+                  id="new-password"
+                  type="password"
+                  autoComplete="new-password"
+                  minLength={8}
+                  aria-label={t("profilePage.newPassword")}
+                  aria-describedby="new-password-hint"
+                  placeholder={t("profilePage.newPassword")}
+                  value={newPassword}
+                  onChange={(event) => setNewPassword(event.target.value)}
+                  required
+                />
+                <Button type="submit" variant="outline" className="rounded-xl" disabled={passwordBusy}>
+                  {t("profilePage.update")}
+                </Button>
               </div>
-              <p className="text-[11px] text-slate-400 dark:text-zinc-500 mt-1">{t("profilePage.passwordHint")}</p>
-            </div>
+              <p id="new-password-hint" className="text-[11px] text-slate-400 dark:text-zinc-500 mt-1">
+                {t("profilePage.passwordHint")}
+              </p>
+              {passwordStatus && (
+                <p
+                  role="status"
+                  className={`mt-2 text-sm ${passwordStatus.ok ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}
+                >
+                  {passwordStatus.text}
+                </p>
+              )}
+            </form>
           </div>
         </section>
 
@@ -253,6 +337,18 @@ export default function ProfilePage() {
               </div>
             </div>
             <p className="text-[11px] text-slate-400 dark:text-zinc-500 -mt-3">{t("profilePage.workHint")}</p>
+            <label className="flex items-start gap-3 rounded-2xl border border-slate-200/70 dark:border-white/10 p-3 cursor-pointer">
+              <input
+                type="checkbox"
+                className="mt-1 h-4 w-4 accent-violet-600"
+                checked={preferences.emailReminders}
+                onChange={(e) => handleChange("emailReminders", e.target.checked)}
+              />
+              <span>
+                <span className="block text-sm font-medium">{t("profilePage.emailReminders")}</span>
+                <span className="block text-[11px] text-slate-500 dark:text-zinc-400">{t("profilePage.emailRemindersHint")}</span>
+              </span>
+            </label>
           </div>
         </section>
 
@@ -282,19 +378,19 @@ export default function ProfilePage() {
 
             <div className="flex items-center justify-between rounded-xl border border-rose-200 dark:border-rose-900 p-4">
               <div>
-                <div className="font-medium text-rose-600 dark:text-rose-400">Delete Account</div>
-                <div className="text-sm text-slate-500 dark:text-zinc-400">Permanently delete your account and all data</div>
+                <div className="font-medium text-rose-600 dark:text-rose-400">{t("profilePage.deleteAccount")}</div>
+                <div className="text-sm text-slate-500 dark:text-zinc-400">{t("profilePage.deleteAccountHint")}</div>
               </div>
               <Button variant="destructive" onClick={handleDeleteAccount} className="rounded-xl">
                 <Trash2 className="w-4 h-4 mr-2" />
-                Delete
+                {t("profilePage.deleteButton")}
               </Button>
             </div>
           </div>
         </section>
 
         <div className="text-center text-xs text-slate-400 dark:text-zinc-500 pt-4">
-          Preferences are saved locally in your browser. Some features will be synced to your account in future updates.
+          {t("profilePage.localOnlyNote")}
         </div>
       </main>
     </div>

@@ -8,6 +8,7 @@ type PersistAuthTokensOptions = {
 };
 
 type JwtIdentityPayload = {
+  sub?: unknown;
   email?: unknown;
   name?: unknown;
   full_name?: unknown;
@@ -65,6 +66,12 @@ function readJwtPayload(): JwtIdentityPayload | null {
 
 function asNonEmptyString(value: unknown): string | null {
   return typeof value === "string" && value.trim().length > 0 ? value.trim() : null;
+}
+
+/** Account id (JWT "sub"), used to keep per-account data on this device apart. */
+export function getTokenSubject(): string | null {
+  const payload = readJwtPayload();
+  return payload ? asNonEmptyString(payload.sub) : null;
 }
 
 /** Email from the access JWT (Supabase-style claims supported). */

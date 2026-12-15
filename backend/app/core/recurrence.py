@@ -84,6 +84,11 @@ def expand_recurrence(
     if isinstance(anchor_date, str):
         anchor_date = date.fromisoformat(anchor_date)
 
+    until = _as_date(event.get("recurrence_until"))
+    if until is not None and until < range_end:
+        range_end = until
+    skipped = {d for d in (_as_date(x) for x in event.get("recurrence_exdates") or []) if d is not None}
+
     instances: list[dict] = []
 
     if rule == "daily":
@@ -149,7 +154,45 @@ def expand_recurrence(
                 m = 1
                 y += 1
 
+    if skipped:
+        instances = [inst for inst in instances if date.fromisoformat(inst["date"]) not in skipped]
     return instances
+
+
+def _as_date(value) -> date | None:
+    if value is None or value == "":
+        return None
+    if isinstance(value, date):
+        return value
+    try:
+        return date.fromisoformat(str(value)[:10])
+    except ValueError:
+        return None
+
+
+def occurrences_between(
+    events: list[dict],
+    range_start: date,
+    range_end: date,
+    *,
+    instance_ids: bool = False,
+) -> list[dict]:
+    """One-off events as they are plus every recurring occurrence in range.
+
+    ``instance_ids`` gives occurrences the calendar's ``<series>_<date>`` ids
+    (what users act on); without it they keep the series id, which conflict
+    checks need to exclude the series being edited.
+    """
+    out: list[dict] = []
+    for event in events:
+        if not event.get("recurrence_rule"):
+            out.append(event)
+            continue
+        for inst in expand_recurrence(event, range_start, range_end):
+            if instance_ids:
+                inst = {**inst, "id": f"{event.get('id')}_{inst['date']}", "series_id": event.get("id")}
+            out.append(inst)
+    return out
 
 
 def _make_instance(event: dict, occurrence_date: date) -> dict:

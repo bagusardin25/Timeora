@@ -33,6 +33,7 @@ import {
 } from "@/lib/api";
 import { useI18n } from "@/components/i18n-provider";
 import { LanguageToggle } from "@/components/language-toggle";
+import { CalendarSubscriptionCard } from "@/components/CalendarSubscriptionCard";
 
 const PROVIDER_NAMES: Record<string, string> = {
   google: "Google Calendar",
@@ -117,7 +118,8 @@ export default function IntegrationsPage() {
       anchor.href = url;
       anchor.download = "timeora.ics";
       anchor.click();
-      URL.revokeObjectURL(url);
+      // Revoking synchronously can cancel the download in Safari.
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (downloadError) {
       setError(messageFrom(downloadError));
     } finally {
@@ -195,11 +197,11 @@ export default function IntegrationsPage() {
           </Button>
           <div className="min-w-0 flex-1">
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-violet-600">
-              Settings
+              {t("integrations.eyebrow")}
             </p>
             <h1 className="text-3xl font-bold tracking-tight">{t("integrations.title")}</h1>
             <p className="mt-1 text-sm text-slate-500 dark:text-zinc-400">
-              {t("integrations.emailNoticesHint")}
+              {t("integrations.subtitle")}
             </p>
           </div>
           <LanguageToggle compact />
@@ -211,13 +213,16 @@ export default function IntegrationsPage() {
           </div>
         )}
 
+        <CalendarSubscriptionCard />
+
         <div className="grid gap-6 lg:grid-cols-2">
           <Card className="border-slate-200/80 shadow-sm dark:border-white/10">
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Calendar className="h-5 w-5 text-violet-600" />
-                Calendar files
+                {t("integrations.calendarFiles")}
               </CardTitle>
+              <p className="text-sm text-slate-500 dark:text-zinc-400">{t("integrations.calendarFilesHint")}</p>
             </CardHeader>
             <CardContent className="space-y-5">
               <div>
@@ -242,7 +247,7 @@ export default function IntegrationsPage() {
               </div>
               {importResult && (
                 <div className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300">
-                  Imported {importResult.imported}; skipped {importResult.skipped}.
+                  {t("integrations.importResult", { imported: importResult.imported, skipped: importResult.skipped })}
                   {importResult.errors.length > 0 && (
                     <ul className="mt-2 list-disc space-y-1 pl-5 text-xs">
                       {importResult.errors.slice(0, 5).map((item, index) => (
@@ -265,7 +270,7 @@ export default function IntegrationsPage() {
             <CardContent>
               <div className="flex items-center justify-between rounded-xl border border-slate-200 p-4 dark:border-white/10">
                 <div>
-                  <p className="font-semibold">Resend</p>
+                  <p className="font-semibold">{t("integrations.emailProvider")}</p>
                   <p className="mt-1 text-xs text-slate-500 dark:text-zinc-400">
                     {t("integrations.emailNoticesHint")}
                   </p>
@@ -277,12 +282,12 @@ export default function IntegrationsPage() {
                       : "bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300"
                   }`}
                 >
-                  {resend?.connected ? t("integrations.connected") : t("integrations.notConnected")}
+                  {resend?.connected ? t("integrations.emailOn") : t("integrations.emailOff")}
                 </span>
               </div>
               <div className="mt-4 flex items-start gap-2 text-xs text-slate-500 dark:text-zinc-400">
                 <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />
-                API keys stay server-side and are never exposed to this page.
+                {t("integrations.emailNoticesNote")}
               </div>
             </CardContent>
           </Card>
@@ -292,13 +297,14 @@ export default function IntegrationsPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Link2 className="h-5 w-5 text-violet-600" />
-              Outgoing webhooks
+              {t("integrations.webhooksTitle")}
             </CardTitle>
+            <p className="text-sm text-slate-500 dark:text-zinc-400">{t("integrations.webhooksHint")}</p>
           </CardHeader>
           <CardContent className="space-y-5">
             <div className="grid gap-3 md:grid-cols-[1fr_0.65fr_auto]">
               <div>
-                <Label htmlFor="webhook-url">HTTPS endpoint</Label>
+                <Label htmlFor="webhook-url">{t("integrations.endpoint")}</Label>
                 <Input
                   id="webhook-url"
                   type="url"
@@ -309,11 +315,11 @@ export default function IntegrationsPage() {
                 />
               </div>
               <div>
-                <Label htmlFor="webhook-description">Description</Label>
+                <Label htmlFor="webhook-description">{t("integrations.description")}</Label>
                 <Input
                   id="webhook-description"
                   value={webhookDescription}
-                  placeholder="Zapier workflow"
+                  placeholder={t("integrations.descriptionPlaceholder")}
                   className="mt-2"
                   onChange={(event) => setWebhookDescription(event.target.value)}
                 />
@@ -324,24 +330,24 @@ export default function IntegrationsPage() {
                 className="self-end"
               >
                 <Plus className="mr-2 h-4 w-4" />
-                Add
+                {t("integrations.add")}
               </Button>
             </div>
 
             {signingSecret && (
               <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
-                <p className="font-semibold">Copy this signing secret now.</p>
+                <p className="font-semibold">{t("integrations.copySecret")}</p>
                 <code className="mt-2 block break-all rounded-lg bg-white/80 p-2 text-xs dark:bg-black/20">
                   {signingSecret}
                 </code>
-                <p className="mt-2 text-xs">It will not be shown again.</p>
+                <p className="mt-2 text-xs">{t("integrations.secretOnce")}</p>
               </div>
             )}
 
             <div className="space-y-3">
               {webhooks.length === 0 && !loading && (
                 <p className="rounded-xl border border-dashed border-slate-300 dark:border-zinc-600 p-5 text-center text-sm text-slate-500 dark:text-zinc-400">
-                  No webhook subscriptions yet.
+                  {t("integrations.noWebhooks")}
                 </p>
               )}
               {webhooks.map((webhook) => (
@@ -352,14 +358,14 @@ export default function IntegrationsPage() {
                   <div className="min-w-0">
                     <p className="truncate font-medium">{webhook.url}</p>
                     <p className="mt-1 text-xs text-slate-500 dark:text-zinc-400">
-                      {webhook.description || "No description"} ·{" "}
+                      {webhook.description || t("integrations.noDescription")} ·{" "}
                       {webhook.event_types.join(", ")}
                     </p>
                   </div>
                   <Button
                     variant="ghost"
                     size="icon"
-                    aria-label="Delete webhook"
+                    aria-label={t("integrations.deleteWebhook")}
                     disabled={working}
                     onClick={() => void removeWebhook(webhook.id)}
                     className="shrink-0 text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:text-rose-400 dark:hover:bg-rose-950/30 dark:hover:text-rose-300"
@@ -374,9 +380,9 @@ export default function IntegrationsPage() {
 
         <section className="mt-8">
           <div className="mb-4">
-            <h2 className="text-lg font-bold">Provider adapters</h2>
+            <h2 className="text-lg font-bold">{t("integrations.comingSoonTitle")}</h2>
             <p className="text-sm text-slate-500 dark:text-zinc-400">
-              Secure token storage is ready; provider OAuth and sync workers are the next deployment step.
+              {t("integrations.comingSoonDesc")}
             </p>
           </div>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -388,7 +394,7 @@ export default function IntegrationsPage() {
                 <div>
                   <p className="font-semibold">{PROVIDER_NAMES[provider.provider]}</p>
                   <p className="mt-1 text-xs text-slate-500 dark:text-zinc-400">
-                    {provider.connected ? "Connected" : "Foundation ready"}
+                    {provider.connected ? t("integrations.connected") : t("integrations.comingSoon")}
                   </p>
                 </div>
                 {provider.connected ? (
