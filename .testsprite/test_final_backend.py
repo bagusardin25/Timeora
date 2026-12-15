@@ -1,3 +1,4 @@
+import os
 import base64
 import hashlib
 import hmac
@@ -7,7 +8,7 @@ import time
 import requests
 
 BASE_URL = "https://timeora-production.up.railway.app"
-PASSWORD = "TimeoraDemo123!"
+PASSWORD = os.environ["TIMEORA_DEMO_PASSWORD"]
 
 
 def _encode_json(value):

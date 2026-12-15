@@ -1,3 +1,4 @@
+import os
 """Coverage: Rich event details — fixed script with unique title selectors."""
 import asyncio
 from playwright.async_api import async_playwright, expect
@@ -17,7 +18,7 @@ async def run_test():
 
         await page.goto("https://timeora-alpha.vercel.app/login", wait_until="domcontentloaded")
         await page.locator("#email").fill("demo@timeora.app")
-        await page.locator("#password").fill("TimeoraDemo123!")
+        await page.locator("#password").fill(os.environ["TIMEORA_DEMO_PASSWORD"])
         await page.get_by_role("button", name="Sign in", exact=True).click()
         await page.wait_for_url("**/dashboard**", timeout=20000)
 

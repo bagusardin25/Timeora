@@ -1,3 +1,4 @@
+import os
 import asyncio
 import re
 from datetime import date, timedelta
@@ -9,7 +10,7 @@ from playwright.async_api import expect
 FRONTEND_URL = "https://timeora-alpha.vercel.app"
 BACKEND_URL = "https://timeora-production.up.railway.app"
 EMAIL = "demo@timeora.app"
-PASSWORD = "TimeoraDemo123!"
+PASSWORD = os.environ["TIMEORA_DEMO_PASSWORD"]
 TITLE = "TS Reusable Focus Template"
 
 

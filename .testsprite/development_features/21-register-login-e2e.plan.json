@@ -26,7 +26,7 @@
     },
     {
       "type": "action",
-      "description": "Type TimeoraDemo123! into the password field and confirm-password field if present"
+      "description": "Type <TIMEORA_DEMO_PASSWORD> into the password field and confirm-password field if present"
     },
     {
       "type": "action",
@@ -42,7 +42,7 @@
     },
     {
       "type": "action",
-      "description": "If still on login, sign in with the same unique email and TimeoraDemo123! and wait for dashboard"
+      "description": "If still on login, sign in with the same unique email and <TIMEORA_DEMO_PASSWORD> and wait for dashboard"
     },
     {
       "type": "assertion",

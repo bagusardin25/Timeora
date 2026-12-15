@@ -10,7 +10,7 @@
     },
     {
       "type": "action",
-      "description": "Enter 'demo@timeora.app' into the email input field and 'TimeoraDemo123!' into the password input field"
+      "description": "Enter 'demo@timeora.app' into the email input field and '<TIMEORA_DEMO_PASSWORD>' into the password input field"
     },
     {
       "type": "action",
