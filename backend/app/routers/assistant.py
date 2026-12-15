@@ -8,6 +8,7 @@ Tier 3: confirm + execute for cancel/reschedule.
 from __future__ import annotations
 
 import re
+from contextvars import ContextVar
 from datetime import date, datetime, time, timedelta
 
 from fastapi import APIRouter, Depends, Header, HTTPException, status
@@ -17,11 +18,20 @@ from app import data_access
 from app.core import assistant_tools, conflicts as conflicts_engine
 from app.core.ai_parse import parse_assistant_command
 from app.rate_limit import enforce_ai_quota
+from app.user_time import default_timezone, today_in, user_timezone
 from app.core.i18n_messages import msg, resolve_locale
 from app.event_ids import base_event_id
 from app.models import AssistantRequest, AssistantResponse
 
 router = APIRouter()
+
+# The caller's timezone for this request; handlers read "today" from it so a
+# Jakarta user at 01:00 gets their own date, not the UTC server's.
+_request_tz: ContextVar[str | None] = ContextVar("assistant_request_tz", default=None)
+
+
+def _today() -> date:
+    return today_in(_request_tz.get() or default_timezone())
 
 # Collapse common 1:1 / 1-on-1 spellings so cancel/query match calendar titles.
 _ONE_ON_ONE_RE = re.compile(r"\b1\s*(?:[:\-–—]\s*1|on\s*1)\b", re.I)
@@ -210,9 +220,11 @@ async def assistant(
     body: AssistantRequest,
     user: dict = Depends(get_current_user),
     accept_language: str | None = Header(default=None, alias="Accept-Language"),
+    tz: str = Depends(user_timezone),
 ):
     """Execute or preview a multi-intent command from the Command Bar."""
     locale = resolve_locale(accept_language)
+    _request_tz.set(tz)
     if body.confirm:
         return await _execute_confirmed(user, body, locale=locale)
 
@@ -224,7 +236,7 @@ async def assistant(
 
     # Prefer strengthened AI multi-intent parse; falls back to deterministic nlparser.
     enforce_ai_quota(user["id"])
-    parsed = await parse_assistant_command(body.text, today=datetime.now().date())
+    parsed = await parse_assistant_command(body.text, today=_today(), timezone=tz)
     intent = parsed["intent"]
 
     if intent == "help":
@@ -404,7 +416,7 @@ async def _handle_query(user: dict, parsed: dict, locale: str = "en") -> Assista
         )
 
     if target_date is None:
-        target_date = datetime.now().date()
+        target_date = _today()
 
     all_events = await data_access.list_events_window(
         user["id"],
@@ -529,7 +541,7 @@ async def _free_slots_for_day(
 async def _handle_create(user: dict, parsed: dict, locale: str = "en") -> AssistantResponse:
     """Preview a create action with cleaned title and a conflict-safe slot."""
     loc = resolve_locale(explicit=locale)
-    target_date = _parse_date_value(parsed.get("date")) or datetime.now().date()
+    target_date = _parse_date_value(parsed.get("date")) or _today()
     duration = int(parsed.get("duration_minutes") or 60)
     if duration < 5:
         duration = 60
@@ -650,7 +662,7 @@ async def _handle_find_slot(user: dict, parsed: dict, locale: str = "en") -> Ass
     loc = resolve_locale(explicit=locale)
     target_date = _parse_date_value(parsed.get("date"))
     if target_date is None:
-        target_date = datetime.now().date()
+        target_date = _today()
 
     duration = int(parsed.get("duration_minutes") or 60)
     requested_time = _normalize_start_time(parsed.get("start_time"))

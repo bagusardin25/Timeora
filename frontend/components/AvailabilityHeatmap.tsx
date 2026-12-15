@@ -4,6 +4,12 @@ import { useEffect, useState } from "react";
 import { CalendarRange, Loader2 } from "lucide-react";
 import { fetchAvailabilityHeatmap, AvailabilityHeatmapData } from "@/lib/api";
 import { motion } from "framer-motion";
+import { useI18n } from "@/components/i18n-provider";
+
+/** The API labels days in English; show them in the UI language. */
+const DAY_LABELS_ID: Record<string, string> = {
+  Mon: "Sen", Tue: "Sel", Wed: "Rab", Thu: "Kam", Fri: "Jum", Sat: "Sab", Sun: "Min",
+};
 
 interface AvailabilityHeatmapProps {
   refreshKey?: number;
@@ -17,13 +23,17 @@ function scoreColor(score: number): string {
   return "bg-rose-500/85";
 }
 
-function formatHour(hour: number): string {
+function formatHour(hour: number, locale: string): string {
+  if (locale === "id") return `${String(hour).padStart(2, "0")}`;
   if (hour === 12) return "12p";
   if (hour > 12) return `${hour - 12}p`;
   return `${hour}a`;
 }
 
 export function AvailabilityHeatmap({ refreshKey = 0 }: AvailabilityHeatmapProps) {
+  const { t, locale } = useI18n();
+  const dayLabel = (day: string) => (locale === "id" ? DAY_LABELS_ID[day] ?? day : day);
+  const hourLabel = (hour: number) => formatHour(hour, locale);
   const [data, setData] = useState<AvailabilityHeatmapData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -38,7 +48,8 @@ export function AvailabilityHeatmap({ refreshKey = 0 }: AvailabilityHeatmapProps
         if (!cancelled) setData(result);
       } catch (err: unknown) {
         if (!cancelled) {
-          setError(err instanceof Error ? err.message : "Failed to load availability");
+          // "" = no server message; the translated fallback is chosen at render.
+          setError(err instanceof Error && err.message ? err.message : "");
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -67,12 +78,12 @@ export function AvailabilityHeatmap({ refreshKey = 0 }: AvailabilityHeatmapProps
             <CalendarRange className="w-4 h-4 text-teal-600 dark:text-teal-400" />
           </div>
           <h2 className="text-base font-bold text-slate-800 dark:text-slate-100">
-            Availability
+            {t("heatmap.title")}
           </h2>
         </div>
         {data && (
           <span className="text-xs font-semibold text-teal-700 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/40 px-2 py-1 rounded-lg">
-            {data.availability_pct}% free
+            {t("heatmap.freePct", { pct: data.availability_pct })}
           </span>
         )}
       </div>
@@ -80,21 +91,21 @@ export function AvailabilityHeatmap({ refreshKey = 0 }: AvailabilityHeatmapProps
       {loading && (
         <div className="flex items-center justify-center py-10 text-slate-400">
           <Loader2 className="w-5 h-5 animate-spin mr-2" />
-          <span className="text-sm">Mapping free slots…</span>
+          <span className="text-sm">{t("heatmap.loading")}</span>
         </div>
       )}
 
-      {error && !loading && (
-        <p className="text-sm text-rose-600 dark:text-rose-400 py-4">{error}</p>
+      {error !== null && !loading && (
+        <p className="text-sm text-rose-600 dark:text-rose-400 py-4">{error || t("heatmap.failed")}</p>
       )}
 
       {data && !loading && (
         <div className="space-y-4">
           <div className="overflow-x-auto">
-            <div className="min-w-[280px]">
+            <div className="min-w-[232px]">
               <div
                 className="grid gap-1"
-                style={{ gridTemplateColumns: `36px repeat(${data.days.length}, minmax(0, 1fr))` }}
+                style={{ gridTemplateColumns: `28px repeat(${data.days.length}, minmax(0, 1fr))` }}
               >
                 <div />
                 {data.days.map((day) => (
@@ -102,21 +113,21 @@ export function AvailabilityHeatmap({ refreshKey = 0 }: AvailabilityHeatmapProps
                     key={day}
                     className="text-[10px] font-semibold text-center text-slate-500 dark:text-slate-400"
                   >
-                    {day}
+                    {dayLabel(day)}
                   </div>
                 ))}
 
                 {data.hours.map((hour) => (
                   <div key={`row-${hour}`} className="contents">
                     <div className="text-[10px] font-medium text-slate-400 text-right pr-1 self-center">
-                      {formatHour(hour)}
+                      {hourLabel(hour)}
                     </div>
                     {data.days.map((day) => {
                       const score = cellMap.get(`${day}-${hour}`) ?? 1;
                       return (
                         <div
                           key={`${day}-${hour}`}
-                          title={`${day} ${formatHour(hour)}: ${Math.round(score * 100)}% free`}
+                          title={t("heatmap.cellTitle", { day: dayLabel(day), hour: hourLabel(hour), pct: Math.round(score * 100) })}
                           className={`h-4 rounded-sm ${scoreColor(score)} transition-colors`}
                         />
                       );
@@ -128,7 +139,7 @@ export function AvailabilityHeatmap({ refreshKey = 0 }: AvailabilityHeatmapProps
           </div>
 
           <div className="flex items-center gap-2 text-[10px] text-slate-500 dark:text-slate-400">
-            <span>Busy</span>
+            <span>{t("heatmap.busy")}</span>
             <div className="flex gap-0.5 flex-1">
               <div className="h-2 flex-1 rounded-sm bg-rose-500/85" />
               <div className="h-2 flex-1 rounded-sm bg-orange-400/80" />
@@ -136,13 +147,13 @@ export function AvailabilityHeatmap({ refreshKey = 0 }: AvailabilityHeatmapProps
               <div className="h-2 flex-1 rounded-sm bg-emerald-400/70" />
               <div className="h-2 flex-1 rounded-sm bg-emerald-500/90" />
             </div>
-            <span>Free</span>
+            <span>{t("heatmap.free")}</span>
           </div>
 
           {data.best_slots.length > 0 && (
             <div>
               <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2">
-                Best windows
+                {t("heatmap.bestWindows")}
               </p>
               <ul className="space-y-1.5">
                 {data.best_slots.map((slot, i) => (
@@ -151,7 +162,7 @@ export function AvailabilityHeatmap({ refreshKey = 0 }: AvailabilityHeatmapProps
                     className="text-xs text-slate-600 dark:text-slate-300 flex items-center gap-2"
                   >
                     <span className="w-1.5 h-1.5 rounded-full bg-teal-500 shrink-0" />
-                    {slot.day} · {formatHour(slot.start_hour)}–{formatHour(slot.end_hour)} ({slot.duration_hours}h free)
+                    {dayLabel(slot.day)} · {hourLabel(slot.start_hour)}–{hourLabel(slot.end_hour)} ({t("heatmap.slotFree", { hours: slot.duration_hours })})
                   </li>
                 ))}
               </ul>

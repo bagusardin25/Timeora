@@ -52,7 +52,7 @@ app.add_middleware(
     allow_origins=cors_origins(),
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Authorization", "Content-Type", "Accept", "Accept-Language"],
+    allow_headers=["Authorization", "Content-Type", "Accept", "Accept-Language", "X-Timezone"],
 )
 # Added last = outermost: size limits apply before CORS or routing do any work.
 app.add_middleware(SecurityHeadersMiddleware)

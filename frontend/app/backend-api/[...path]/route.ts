@@ -15,6 +15,8 @@ const FORWARDED_REQUEST_HEADERS = [
   "content-type",
   "accept",
   "accept-language",
+  // The user's IANA timezone, so "today" is computed in their day.
+  "x-timezone",
   // Set by Vercel's edge to the real client IP; the API rate-limits on it.
   "x-forwarded-for",
   "x-real-ip",

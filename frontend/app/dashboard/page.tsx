@@ -30,6 +30,7 @@ import {
   signOut,
 } from "@/lib/api";
 import { getAccountInitials, getTokenDisplayName, getTokenEmail, hasAuthSession } from "@/lib/session";
+import { useShortcutLabel } from "@/lib/platform";
 import { format } from "date-fns";
 import { callAssistant } from "@/lib/api";
 import { AssistantPanel } from "@/components/assistant/AssistantPanel";
@@ -131,6 +132,7 @@ function isConflictData(value: unknown): value is ConflictData {
 export default function DashboardPage() {
   const router = useRouter();
   const { t } = useI18n();
+  const shortcutLabel = useShortcutLabel();
   const [events, setEvents] = useState<EventInput[]>([]);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [selectedEvent, setSelectedEvent] = useState<Partial<EventData> | null>(null);
@@ -629,14 +631,14 @@ export default function DashboardPage() {
           type="button"
           onClick={() => openAssistant()}
           className="hidden md:flex min-w-0 flex-1 max-w-xl mx-auto items-center gap-2.5 rounded-2xl border border-slate-200/70 dark:border-white/10 bg-white dark:bg-zinc-900 px-3.5 py-2 text-left shadow-sm transition-all hover:border-violet-400/60 hover:shadow-md"
-          aria-label={t("nav.openAiChat")}
+          aria-label={t("nav.openAiChat", { shortcut: shortcutLabel })}
         >
           <Brain className="w-4 h-4 shrink-0 text-violet-600 dark:text-violet-400" />
           <span className="truncate text-sm text-slate-500 dark:text-zinc-400">
             {t("nav.askCalendar")}
           </span>
           <kbd className="ml-auto hidden shrink-0 rounded-md border border-violet-200 bg-violet-50 px-1.5 py-0.5 font-mono text-[11px] text-violet-600 dark:border-violet-800/60 dark:bg-violet-950/60 dark:text-violet-400 sm:inline">
-            ⌘K
+            {shortcutLabel}
           </kbd>
         </button>
 
@@ -732,7 +734,7 @@ export default function DashboardPage() {
             className="flex items-center justify-between rounded-xl border border-slate-200/60 dark:border-white/10 bg-white/90 dark:bg-zinc-900/80 px-4 py-3 text-sm shadow-sm"
           >
             <span className="text-slate-600 dark:text-slate-300">
-              &ldquo;{undoDelete.title}&rdquo; deleted
+              {t("dashboard.deleted", { title: undoDelete.title })}
             </span>
             <Button
               variant="ghost"
@@ -740,7 +742,7 @@ export default function DashboardPage() {
               onClick={handleUndoDelete}
               className="font-semibold text-violet-600 hover:text-violet-700 hover:bg-violet-50 dark:hover:bg-violet-950/30"
             >
-              Undo
+              {t("dashboard.undo")}
             </Button>
           </motion.div>
         )}
@@ -848,7 +850,7 @@ export default function DashboardPage() {
                     <Brain className="mr-1 h-3.5 w-3.5" />
                     {t("empty.ai")}
                     <kbd className="ml-1.5 hidden rounded border border-violet-200/80 px-1 font-mono text-[11px] opacity-70 sm:inline dark:border-violet-800">
-                      ⌘K
+                      {shortcutLabel}
                     </kbd>
                   </Button>
                 </div>

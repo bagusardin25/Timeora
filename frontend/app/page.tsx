@@ -78,7 +78,7 @@ const content = {
   en: {
     signIn: "Sign In",
     getStarted: "Get Started",
-    heroBadge: "Only Bilingual AI Scheduler • EN + ID",
+    heroBadge: "Bilingual AI Scheduler • EN + ID",
     heroTitlePrefix: "Natural language scheduling in ",
     heroTitleHighlight: "English & Indonesian",
     heroDescStart: "Just type — ",
@@ -117,7 +117,7 @@ const content = {
     featuresSectionTitleHighlight: "own your time",
     featuresSectionSub: "Three powerful features seamlessly integrated into one premium experience.",
     bilingualAdvantageTitle: "Built for Indonesia & the world",
-    bilingualAdvantageDesc: "The only scheduling tool that truly understands natural Indonesian and English. Switch languages instantly. No translation needed.",
+    bilingualAdvantageDesc: "Built from day one to understand natural Indonesian and English. Switch languages instantly. No translation needed.",
     features: [
       {
         title: "Bilingual AI Parser",
@@ -135,7 +135,7 @@ const content = {
     howItWorksTitle: "How it works",
     howItWorksSub: "Three steps. Zero friction. Pure productivity.",
     steps: [
-      { title: "Type in natural language", desc: 'Open the Command Bar (⌘K) and type something like "Lunch meeting with Ari next Tuesday at noon for 1 hour" or in Indonesian.' },
+      { title: "Type in natural language", desc: 'Open the Command Bar (⌘K / Ctrl+K) and type something like "Lunch meeting with Ari next Tuesday at noon for 1 hour" or in Indonesian.' },
       { title: "AI parses & checks conflicts", desc: "Our AI extracts the structured event data and checks against your existing schedule in real-time — in either language." },
       { title: "Confirm & done", desc: "Review the pre-filled event form, tweak if needed, hit save. Your event appears on the calendar instantly." }
     ],
@@ -144,18 +144,22 @@ const content = {
     ctaTitle: "Ready to reclaim your time?",
     ctaSub: "Join Timeora and start scheduling smarter — powered by AI, designed for modern professionals who speak English or Indonesian.",
     ctaButton: "Get Started for Free",
+    signInPrompt: "Already have an account? Sign in →",
+    footerBuiltFor: "Built for TestSprite Hackathon S3",
+    footerPrivacy: "Privacy",
+    footerTerms: "Terms",
     integrationsTitle: "Fits the calendar you already keep",
     integrationsSub: "Take your schedule with you — and know exactly what is connected.",
-    integrationLive: "Live now",
-    integrationSoon: "Foundation ready",
-    integrationsNote: "Calendar apps work today through standard .ics export and import, so your events open in Google, Apple, or Outlook Calendar. The remaining providers have encrypted token storage and outgoing webhooks in place, but two-way sync is not switched on yet.",
+    integrationLive: "Via .ics file",
+    integrationSoon: "Coming soon",
+    integrationsNote: "Today, Google, Apple and Outlook Calendar work through standard .ics import and export. Automatic two-way sync and the other apps are on our roadmap, and this page will say so the day they ship.",
     trustTitle: "What you get today",
     trustItems: [
       "Free during beta",
       "No credit card required",
       "Import and export .ics anytime",
-      "Signed, retrying outgoing webhooks",
-      "Your events are never used to train a model"
+      "Delete your account and all data anytime",
+      "AI requests are processed only to schedule for you — see our Privacy Policy"
     ],
     problemSolutionTitle: "Traditional scheduling is broken",
     problemSubtitle: "The old way",
@@ -176,7 +180,7 @@ const content = {
   id: {
     signIn: "Masuk",
     getStarted: "Mulai",
-    heroBadge: "Satu-satunya Scheduler AI Dwibahasa • EN + ID",
+    heroBadge: "Scheduler AI Dwibahasa • EN + ID",
     heroTitlePrefix: "Jadwalkan dengan bahasa natural dalam ",
     heroTitleHighlight: "Bahasa Inggris & Indonesia",
     heroDescStart: "Ketik saja — ",
@@ -215,7 +219,7 @@ const content = {
     featuresSectionTitleHighlight: "menguasai waktu",
     featuresSectionSub: "Tiga fitur tangguh yang terintegrasi mulus dalam satu pengalaman premium.",
     bilingualAdvantageTitle: "Dibuat untuk Indonesia & dunia",
-    bilingualAdvantageDesc: "Satu-satunya alat penjadwalan yang benar-benar memahami bahasa Indonesia dan Inggris secara natural. Ganti bahasa kapan saja. Tanpa perlu terjemahan.",
+    bilingualAdvantageDesc: "Dibangun sejak awal untuk memahami bahasa Indonesia dan Inggris secara natural. Ganti bahasa kapan saja. Tanpa perlu terjemahan.",
     features: [
       {
         title: "Parser AI Dwibahasa",
@@ -233,7 +237,7 @@ const content = {
     howItWorksTitle: "Cara kerjanya",
     howItWorksSub: "Tiga langkah. Tanpa hambatan. Murni produktivitas.",
     steps: [
-      { title: "Ketik dengan bahasa natural", desc: 'Buka Command Bar (⌘K) dan ketik sesuatu seperti "Meeting makan siang dengan Ari Selasa depan siang selama 1 jam" atau dalam bahasa Inggris.' },
+      { title: "Ketik dengan bahasa natural", desc: 'Buka Command Bar (⌘K / Ctrl+K) dan ketik sesuatu seperti "Meeting makan siang dengan Ari Selasa depan siang selama 1 jam" atau dalam bahasa Inggris.' },
       { title: "AI mem-parsing & cek bentrok", desc: "AI kami mengekstrak data event terstruktur dan memeriksa jadwal Anda secara real-time — dalam bahasa apa pun." },
       { title: "Konfirmasi & selesai", desc: "Tinjau form event yang terisi otomatis, sesuaikan jika perlu, lalu simpan. Event langsung muncul di kalender." }
     ],
@@ -242,18 +246,22 @@ const content = {
     ctaTitle: "Siap merebut kembali waktu Anda?",
     ctaSub: "Bergabung dengan Timeora dan jadwalkan lebih cerdas — ditenagai AI, dirancang untuk profesional modern yang berbicara Inggris atau Indonesia.",
     ctaButton: "Mulai Secara Gratis",
+    signInPrompt: "Sudah punya akun? Masuk →",
+    footerBuiltFor: "Dibuat untuk TestSprite Hackathon S3",
+    footerPrivacy: "Privasi",
+    footerTerms: "Ketentuan",
     integrationsTitle: "Menyatu dengan kalender yang sudah Anda pakai",
     integrationsSub: "Bawa jadwal Anda ke mana pun — dan tahu persis apa yang sudah terhubung.",
-    integrationLive: "Aktif sekarang",
-    integrationSoon: "Fondasi siap",
-    integrationsNote: "Aplikasi kalender sudah bisa dipakai lewat ekspor dan impor .ics standar, jadi event Anda terbuka di Google, Apple, atau Outlook Calendar. Provider lain sudah punya penyimpanan token terenkripsi dan webhook keluar, tetapi sinkronisasi dua arah belum diaktifkan.",
+    integrationLive: "Lewat file .ics",
+    integrationSoon: "Segera hadir",
+    integrationsNote: "Saat ini Google, Apple, dan Outlook Calendar bisa dipakai lewat impor dan ekspor .ics standar. Sinkronisasi dua arah otomatis dan aplikasi lainnya ada di roadmap kami, dan halaman ini akan memberi tahu begitu tersedia.",
     trustTitle: "Yang Anda dapat hari ini",
     trustItems: [
       "Gratis selama beta",
       "Tanpa kartu kredit",
       "Impor dan ekspor .ics kapan saja",
-      "Webhook keluar bertanda tangan dan otomatis diulang",
-      "Event Anda tidak pernah dipakai melatih model"
+      "Hapus akun beserta semua data kapan saja",
+      "Permintaan AI hanya diproses untuk menjadwalkan — lihat Kebijakan Privasi"
     ],
     problemSolutionTitle: "Penjadwalan tradisional itu menyiksa",
     problemSubtitle: "Cara lama",
@@ -1274,7 +1282,7 @@ export default function LandingPage() {
                   </motion.span>
                 </Link>
                 <Link href="/login" className="text-sm text-zinc-400 hover:text-white transition-colors">
-                  Already have an account? Sign in →
+                  {t.signInPrompt}
                 </Link>
               </div>
             </div>
@@ -1302,10 +1310,16 @@ export default function LandingPage() {
             />
             <span className="text-lg font-bold text-slate-800 dark:text-zinc-200 tracking-tight">Timeora</span>
             <span className="text-sm text-slate-400 dark:text-zinc-500 ml-4 hidden sm:block">
-              Built for TestSprite Hackathon S3
+              {t.footerBuiltFor}
             </span>
           </div>
-          <div className="flex items-center gap-8 text-sm font-medium text-slate-500 dark:text-zinc-400">
+          <div className="flex flex-wrap items-center justify-center gap-x-8 gap-y-2 text-sm font-medium text-slate-500 dark:text-zinc-400">
+            <Link href="/privacy" className="hover:text-slate-900 dark:hover:text-zinc-100 transition-colors py-3 sm:py-0">
+              {t.footerPrivacy}
+            </Link>
+            <Link href="/terms" className="hover:text-slate-900 dark:hover:text-zinc-100 transition-colors py-3 sm:py-0">
+              {t.footerTerms}
+            </Link>
             <a
               href="https://github.com/bagusardin25/Timeora"
               target="_blank"

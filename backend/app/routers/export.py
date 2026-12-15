@@ -15,6 +15,7 @@ from app.config import settings
 from app.integrations.events import notify_event_change
 from app.models import IcsImportResult
 from app.rate_limit import HOUR, enforce
+from app.user_time import user_timezone
 
 router = APIRouter()
 MAX_ICS_BYTES = 1024 * 1024
@@ -48,6 +49,7 @@ async def import_ics(
     background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     user: dict = Depends(get_current_user),
+    tz: str = Depends(user_timezone),
 ):
     enforce(f"ics-import:{user['id']}", 10, HOUR, "Too many calendar imports")
     if not file.filename or not file.filename.lower().endswith(".ics"):
@@ -63,7 +65,7 @@ async def import_ics(
     try:
         parsed_events, errors = parse_ics(
             content,
-            default_timezone=settings.INTEGRATION_DEFAULT_TIMEZONE,
+            default_timezone=tz,
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc

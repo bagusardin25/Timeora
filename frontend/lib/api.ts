@@ -1,6 +1,7 @@
 import { persistAuthTokens } from './session';
 import { acceptLanguage } from './i18n/types';
 import { getStoredLocale } from './i18n/storage';
+import { readStoredPreferences } from './preferences';
 
 /**
  * Prefer same-origin `/backend-api` (see app/backend-api/[...path]/route.ts).
@@ -67,6 +68,30 @@ function errorMessage(data: JsonRecord, defaultMessage: string): string {
     if (typeof message === 'string') return message;
   }
   return defaultMessage;
+}
+
+/**
+ * The user's IANA timezone: the profile preference when set, else the
+ * browser's. Sent as X-Timezone so the API computes "today"/"besok" in the
+ * user's day rather than the server's UTC day.
+ */
+export function userTimezone(): string {
+  try {
+    const preferred = readStoredPreferences().timezone?.trim();
+    if (preferred) return preferred;
+  } catch {
+    // Storage unavailable (private mode, SSR): fall through to the browser zone.
+  }
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  } catch {
+    return 'UTC';
+  }
+}
+
+/** Human-readable message from an API error body (string, FastAPI 422 list, or object). */
+export function apiErrorDetail(data: unknown, fallback: string): string {
+  return errorMessage(asRecord(data), fallback);
 }
 
 function normalizeAuthDetail(status: number, data: JsonRecord): JsonRecord {
@@ -242,6 +267,9 @@ export async function fetchApi<T = unknown>(
   if (token) headers.set('Authorization', `Bearer ${token}`);
   if (!headers.has('Accept-Language')) {
     headers.set('Accept-Language', acceptLanguage(getStoredLocale()));
+  }
+  if (!headers.has('X-Timezone')) {
+    headers.set('X-Timezone', userTimezone());
   }
 
   const url = `${API_BASE_URL}${endpoint}`;
@@ -484,7 +512,7 @@ export async function exportIcs(retry = true): Promise<Blob> {
   let response: Response;
   try {
     response = await fetch(`${API_BASE_URL}/export/ics`, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      headers: { 'X-Timezone': userTimezone(), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       ...(timeout.signal ? { signal: timeout.signal } : {}),
       cache: 'no-store',
     });
@@ -607,6 +635,14 @@ export async function signOut(): Promise<void> {
   } finally {
     clearSession(false);
   }
+}
+
+/** Change the password; the server re-checks the current one first. */
+export async function changePassword(currentPassword: string, newPassword: string): Promise<void> {
+  await fetchApi<null>('/auth/password', {
+    method: 'POST',
+    body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
+  });
 }
 
 /** Permanently delete the account and all of its data on the server. */

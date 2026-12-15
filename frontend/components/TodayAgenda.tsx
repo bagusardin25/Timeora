@@ -16,6 +16,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { getCategoryConfig } from "@/lib/categories";
 import type { EventInput } from "@fullcalendar/core";
 import { useI18n } from "@/components/i18n-provider";
+import { useShortcutLabel } from "@/lib/platform";
 
 interface TodayAgendaProps {
   events: EventInput[];
@@ -66,6 +67,7 @@ function overlapsDay(start: Date, end: Date, day: Date): boolean {
 
 export function TodayAgenda({ events, onEventClick }: TodayAgendaProps) {
   const { t, locale } = useI18n();
+  const shortcutLabel = useShortcutLabel();
   const [now, setNow] = useState(new Date());
 
   const formatCountdown = (minutes: number): string => {
@@ -250,7 +252,7 @@ export function TodayAgenda({ events, onEventClick }: TodayAgendaProps) {
           <div className="text-center py-6 text-slate-400 dark:text-slate-500">
             <CalendarCheck2 className="w-8 h-8 mx-auto mb-2 opacity-40" />
             <p className="text-sm font-medium">{t("agenda.noEventsToday")}</p>
-            <p className="text-xs mt-0.5">{t("agenda.scheduleHint")}</p>
+            <p className="text-xs mt-0.5">{t("agenda.scheduleHint", { shortcut: shortcutLabel })}</p>
           </div>
         ) : (
           <div className="space-y-1">

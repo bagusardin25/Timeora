@@ -427,12 +427,14 @@ def _provider_chain() -> list[tuple[str, Callable[[str, str], Awaitable[dict[str
     return providers
 
 
-async def parse_event_with_ai(text: str, *, today: date | None = None) -> dict[str, Any]:
+async def parse_event_with_ai(
+    text: str, *, today: date | None = None, timezone: str | None = None
+) -> dict[str, Any]:
     """Parse create-oriented natural language via AI providers, else deterministic fallback."""
     clean = sanitize_user_text(text)
     today = today or datetime.now().date()
     today_iso = today.isoformat()
-    timezone = settings.INTEGRATION_DEFAULT_TIMEZONE or "Asia/Jakarta"
+    timezone = timezone or settings.INTEGRATION_DEFAULT_TIMEZONE or "Asia/Jakarta"
     system_message = build_parse_system_message(today_iso, timezone)
 
     errors: list[str] = []
@@ -456,12 +458,14 @@ async def parse_event_with_ai(text: str, *, today: date | None = None) -> dict[s
     return fallback
 
 
-async def parse_assistant_command(text: str, *, today: date | None = None) -> dict[str, Any]:
+async def parse_assistant_command(
+    text: str, *, today: date | None = None, timezone: str | None = None
+) -> dict[str, Any]:
     """Parse multi-intent assistant command via AI providers, else deterministic fallback."""
     clean = sanitize_user_text(text)
     today = today or datetime.now().date()
     today_iso = today.isoformat()
-    timezone = settings.INTEGRATION_DEFAULT_TIMEZONE or "Asia/Jakarta"
+    timezone = timezone or settings.INTEGRATION_DEFAULT_TIMEZONE or "Asia/Jakarta"
     system_message = build_assistant_system_message(today_iso, timezone)
 
     errors: list[str] = []

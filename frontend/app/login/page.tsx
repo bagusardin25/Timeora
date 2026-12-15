@@ -10,6 +10,7 @@ import { Mail, Lock, Eye, EyeOff, ArrowRight, ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
 import { persistAuthTokens } from '@/lib/session';
 import { useI18n } from '@/components/i18n-provider';
+import { apiErrorDetail } from '@/lib/api';
 import { LanguageToggle } from '@/components/language-toggle';
 import { ThemeToggle } from '@/components/theme-toggle';
 
@@ -43,11 +44,11 @@ export default function LoginPage() {
       const data = await response.json().catch(() => ({})) as {
         access_token?: string;
         refresh_token?: string;
-        detail?: string;
+        detail?: unknown;
       };
 
       if (!response.ok) {
-        throw new Error(data.detail || `${t('auth.loginFailed')} (HTTP ${response.status})`);
+        throw new Error(apiErrorDetail(data, `${t('auth.loginFailed')} (HTTP ${response.status})`));
       }
       if (!data.access_token) {
         throw new Error(t('auth.loginFailed'));
@@ -155,6 +156,7 @@ export default function LoginPage() {
                 />
                 <button 
                   type="button"
+                  aria-label={showPassword ? t('auth.hidePassword') : t('auth.showPassword')}
                   onClick={() => setShowPassword(!showPassword)}
                   className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 dark:text-zinc-500 hover:text-slate-600 dark:hover:text-zinc-300 transition-colors"
                 >

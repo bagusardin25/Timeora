@@ -179,3 +179,21 @@ async def create_user(email: str, password: str) -> dict:
             raise DuplicateUserError(email) from exc
         raise
     return {"id": str(row["id"]), "email": row["email"]}
+
+
+async def get_user_by_id(user_id: str) -> dict | None:
+    pool = await _pool()
+    row = await pool.fetchrow(
+        "SELECT id, email, password_hash FROM users WHERE id = $1",
+        user_id,
+    )
+    return dict(row) if row else None
+
+
+async def update_password(user_id: str, new_password: str) -> None:
+    pool = await _pool()
+    await pool.execute(
+        "UPDATE users SET password_hash = $2 WHERE id = $1",
+        user_id,
+        hash_password(new_password),
+    )

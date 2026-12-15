@@ -164,12 +164,14 @@ describe("fetchApi", () => {
     expect(await blob.text()).toBe("BEGIN:VCALENDAR");
     expect(localStorage.getItem("token")).toBe("fresh-access");
     expect(fetchMock).toHaveBeenCalledTimes(3);
-    expect(fetchMock.mock.calls[0][1]?.headers).toEqual({
+    expect(fetchMock.mock.calls[0][1]?.headers).toEqual(expect.objectContaining({
       Authorization: "Bearer expired-access",
-    });
-    expect(fetchMock.mock.calls[2][1]?.headers).toEqual({
+      "X-Timezone": expect.any(String),
+    }));
+    expect(fetchMock.mock.calls[2][1]?.headers).toEqual(expect.objectContaining({
       Authorization: "Bearer fresh-access",
-    });
+      "X-Timezone": expect.any(String),
+    }));
   });
 
   it("exports calendar via same-origin API without client abort timeout", async () => {

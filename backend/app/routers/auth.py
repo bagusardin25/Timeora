@@ -8,6 +8,7 @@ from app import data_access, local_auth
 from app.rate_limit import HOUR, MINUTE, client_ip, enforce
 from app.models import (
     AuthResponse,
+    ChangePasswordRequest,
     LoginRequest,
     LoginResponse,
     RefreshRequest,
@@ -126,6 +127,9 @@ async def register(body: RegisterRequest, request: Request):
         "password": body.password,
         "email_confirm": True,
     }
+    if body.name:
+        # Lands in the JWT's user_metadata, which the web app reads for display.
+        payload["user_metadata"] = {"full_name": body.name}
 
     resp = await _post_supabase(url, payload)
     _raise_if_provider_throttled(resp)
@@ -274,4 +278,54 @@ async def delete_account(user: dict = Depends(get_current_user)):
                 status_code=status.HTTP_502_BAD_GATEWAY,
                 detail="Your data was deleted, but closing the account failed. Please try again.",
             )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/password", status_code=status.HTTP_204_NO_CONTENT)
+async def change_password(
+    body: ChangePasswordRequest,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+    user: dict = Depends(get_current_user),
+):
+    """Change the password after re-checking the current one.
+
+    A stolen access token alone must not be enough to lock the owner out.
+    """
+    enforce(f"change-password:{user['id']}", 5, HOUR, "Too many password change attempts")
+    if body.new_password == body.current_password:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Choose a new password")
+
+    if local_auth.enabled():
+        record = await local_auth.get_user_by_id(user["id"])
+        if not record or not local_auth.verify_password(body.current_password, record.get("password_hash")):
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Current password is incorrect")
+        await local_auth.update_password(user["id"], body.new_password)
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+    email = user.get("email") or ""
+    check = await _post_supabase(
+        f"{settings.SUPABASE_URL}/auth/v1/token?grant_type=password",
+        {"email": email, "password": body.current_password},
+    )
+    _raise_if_provider_throttled(check)
+    if check.status_code != 200:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Current password is incorrect")
+
+    headers = {**_supabase_headers(), "Authorization": f"Bearer {credentials.credentials}"}
+    try:
+        async with httpx.AsyncClient(timeout=AUTH_PROVIDER_TIMEOUT, trust_env=False) as client:
+            resp = await client.put(
+                f"{settings.SUPABASE_URL}/auth/v1/user",
+                json={"password": body.new_password},
+                headers=headers,
+            )
+    except httpx.RequestError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Authentication provider unavailable",
+        ) from exc
+    _raise_if_provider_throttled(resp)
+    if resp.status_code != 200:
+        print(f"[auth] password change rejected for {user['id']}: HTTP {resp.status_code}")
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Password does not meet requirements")
     return Response(status_code=status.HTTP_204_NO_CONTENT)
