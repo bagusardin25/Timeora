@@ -1,3 +1,4 @@
+import os
 import asyncio
 import re
 from playwright import async_api
@@ -40,19 +41,19 @@ async def run_test():
         except Exception:
             pass
         
-        # -> Fill the Email field with 'demo@timeora.app', fill the Password field with 'TimeoraDemo123!', then click the 'Sign In' button.
+        # -> Fill the Email field with 'demo@timeora.app', fill the Password field with os.environ["TIMEORA_DEMO_PASSWORD"], then click the 'Sign In' button.
         # you@example.com email field
         elem = page.locator('[id="email"]')
         await elem.wait_for(state="visible", timeout=10000)
         await elem.fill("demo@timeora.app")
         
-        # -> Fill the Email field with 'demo@timeora.app', fill the Password field with 'TimeoraDemo123!', then click the 'Sign In' button.
+        # -> Fill the Email field with 'demo@timeora.app', fill the Password field with os.environ["TIMEORA_DEMO_PASSWORD"], then click the 'Sign In' button.
         # password field
         elem = page.locator('[id="password"]')
         await elem.wait_for(state="visible", timeout=10000)
-        await elem.fill("TimeoraDemo123!")
+        await elem.fill(os.environ["TIMEORA_DEMO_PASSWORD"])
         
-        # -> Fill the Email field with 'demo@timeora.app', fill the Password field with 'TimeoraDemo123!', then click the 'Sign In' button.
+        # -> Fill the Email field with 'demo@timeora.app', fill the Password field with os.environ["TIMEORA_DEMO_PASSWORD"], then click the 'Sign In' button.
         # Sign In button
         elem = page.get_by_role('button', name='Sign In', exact=True)
         await elem.click(timeout=10000)

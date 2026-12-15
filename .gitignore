@@ -37,6 +37,7 @@ logs.*.json
 *.md
 !README.md
 !LOOP.md
+!SECURITY.md
 
 # MCP
 mcps/
@@ -46,4 +47,18 @@ terminals/
 
 # TestSprite temp files
 .testsprite/**/*.tmp*
+# TestSprite: generated failure bundles and the local CLI config
+.testsprite/failure-*/
+.testsprite/ci-failures/
+.testsprite/config.json
+testsprite_tests/tmp/
+
+# Local agent / tool output (transcripts can hold secrets; never publish)
+agent-tools/
+.agents/
+.codex/
+.claude/settings.local.json
+pytest-cache-files-*/
+.pytest_cache/
+Build RestFull API.txt
 

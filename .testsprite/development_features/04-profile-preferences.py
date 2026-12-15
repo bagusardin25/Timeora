@@ -1,3 +1,4 @@
+import os
 import asyncio
 import re
 
@@ -7,7 +8,7 @@ from playwright.async_api import expect
 
 FRONTEND_URL = "https://timeora-alpha.vercel.app"
 EMAIL = "demo@timeora.app"
-PASSWORD = "TimeoraDemo123!"
+PASSWORD = os.environ["TIMEORA_DEMO_PASSWORD"]
 
 
 async def run_test():
