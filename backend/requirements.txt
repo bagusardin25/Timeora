@@ -1,6 +1,6 @@
 # Pinned for reproducible deploys; Dependabot proposes upgrades and CI runs
 # pip-audit. Versions were audited clean on 2026-12-15.
-fastapi[standard]==0.168.1
+fastapi[standard]==0.168.3
 asyncpg==0.32.0
 pydantic-settings==2.16.4
 PyJWT[crypto]==2.15.1
