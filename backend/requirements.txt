@@ -6,6 +6,6 @@ pydantic-settings==2.16.4
 PyJWT[crypto]==2.15.1
 httpx==0.29.0
 cryptography==51.0.1
-python-multipart==0.0.34
+python-multipart==0.0.37
 # IANA zone data for zoneinfo on images without system tzdata (ICS import).
 tzdata==2026.6
