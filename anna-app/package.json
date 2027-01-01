@@ -11,7 +11,7 @@
     "tool:plan": "anna-app executa dev --dir executas/timeora-scheduler --invoke plan_event --args \"{\\\"text\\\":\\\"meeting tim marketing besok jam 2 siang 45 menit\\\"}\" --json --mock-sampling executas/timeora-scheduler/tests/sampling-fixture.jsonl --storage memory"
   },
   "devDependencies": {
-    "@anna-ai/cli": "0.1.74"
+    "@anna-ai/cli": "0.1.78"
   },
   "engines": {
     "node": ">=22"
